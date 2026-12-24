@@ -1,0 +1,86 @@
+{
+  "coordinates": "px from top left on 512 x 512, eyes = x1 y1 x2 y2",
+  "ledge": 340,
+  "sprites": [
+    {
+      "kind": 0,
+      "source": "lumi-home.webp",
+      "eyes": [
+        205,
+        281,
+        316,
+        282
+      ]
+    },
+    {
+      "kind": 1,
+      "source": "nami-home.webp",
+      "eyes": [
+        122,
+        246,
+        337,
+        251
+      ]
+    },
+    {
+      "kind": 2,
+      "source": "liora-home.png",
+      "eyes": [
+        186,
+        192,
+        303,
+        193
+      ]
+    },
+    {
+      "kind": 3,
+      "source": "lumi-play.webp",
+      "eyes": [
+        361,
+        138,
+        422,
+        163
+      ]
+    },
+    {
+      "kind": 4,
+      "source": "nami-play.webp",
+      "eyes": [
+        357,
+        175,
+        357,
+        175
+      ]
+    },
+    {
+      "kind": 5,
+      "source": "liora-play.png",
+      "eyes": [
+        205,
+        104,
+        205,
+        104
+      ]
+    },
+    {
+      "kind": 6,
+      "source": "delfi-home.png",
+      "eyes": [
+        143,
+        234,
+        332,
+        234
+      ]
+    },
+    {
+      "kind": 7,
+      "source": "delfi-play.png",
+      "eyes": [
+        389,
+        161,
+        389,
+        161
+      ]
+    }
+  ]
+}

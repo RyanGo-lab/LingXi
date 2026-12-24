@@ -1,0 +1,4 @@
+pluginManagement { repositories { if (System.getenv('LINGXI_MAVEN')) maven { url uri(System.getenv('LINGXI_MAVEN')) }; google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { if (System.getenv('LINGXI_MAVEN')) maven { url uri(System.getenv('LINGXI_MAVEN')) }; google(); mavenCentral() } }
+rootProject.name='Lingxi'
+include ':app'

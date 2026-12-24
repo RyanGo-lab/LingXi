@@ -1,0 +1,62 @@
+{
+  "channels": [
+    "name",
+    "left",
+    "core",
+    "right",
+    "accentOnly"
+  ],
+  "presets": [
+    [
+      "全谱流光",
+      "#19E6FF",
+      "#9045FF",
+      "#FF592F",
+      "#FDE8FF"
+    ],
+    [
+      "冰海极光",
+      "#082FDB",
+      "#008FFF",
+      "#86F6FF",
+      "#B3F6FF"
+    ],
+    [
+      "紫藤星云",
+      "#6420CD",
+      "#CB65FF",
+      "#FFC3FE",
+      "#D5F9FF"
+    ],
+    [
+      "珊瑚晚霞",
+      "#FF4357",
+      "#FF6557",
+      "#FFAD8B",
+      "#FFEBF1"
+    ],
+    [
+      "月下潮汐",
+      "#34389F",
+      "#899EDA",
+      "#E1EAFF",
+      "#FFF4FD"
+    ],
+    [
+      "潮汐冰川",
+      "#12D7EF",
+      "#6372E7",
+      "#F0BAFF",
+      "#BEF8FF"
+    ],
+    [
+      "绯色银河",
+      "#6B064C",
+      "#F51474",
+      "#FF3E40",
+      "#FFD2DC"
+    ]
+  ],
+  "sourceDefault": "audio",
+  "optionalIndependentOnly": { "cycleSeconds": 72, "stages": 12 }
+}

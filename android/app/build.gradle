@@ -1,0 +1,90 @@
+buildscript { dependencies { classpath 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21' } }
+plugins {
+ id 'com.android.application' version '8.7.2'
+ id 'org.jetbrains.kotlin.android' version '2.0.21'
+ id 'org.jetbrains.kotlin.plugin.compose' version '2.0.21'
+ id 'com.google.devtools.ksp' version '2.0.21-1.0.27'
+}
+android {
+ namespace 'app.lingxi'
+ compileSdk 35
+ buildToolsVersion '35.0.0'
+ def ksPropsFile = project.findProperty('lingxiKeystoreProperties')
+   ? file(project.property('lingxiKeystoreProperties'))
+   : (System.getenv('LINGXI_KEYSTORE_PROPERTIES') ? file(System.getenv('LINGXI_KEYSTORE_PROPERTIES')) : rootProject.file('keystore.properties'))
+ def ksProps = new Properties()
+ def hasReleaseSigning = ksPropsFile.exists()
+ if (hasReleaseSigning) {
+  ksPropsFile.withInputStream { ksProps.load(it) }
+ }
+ signingConfigs {
+  if (hasReleaseSigning) {
+   release {
+    storeFile file(ksProps['storeFile'])
+    storePassword ksProps['storePassword']
+    keyAlias ksProps['keyAlias']
+    keyPassword ksProps['keyPassword']
+   }
+  }
+ }
+ defaultConfig {
+  applicationId 'app.lingxi'
+  minSdk 28
+  targetSdk 35
+  versionCode 17
+  versionName '1.1.0'
+  ndk {
+   abiFilters 'arm64-v8a'
+  }
+ }
+ buildTypes {
+  release {
+   debuggable false
+   minifyEnabled true
+   shrinkResources true
+   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+   if (hasReleaseSigning) signingConfig signingConfigs.release
+  }
+ }
+ buildFeatures { compose true }
+ if(project.providers.gradleProperty('deviceCheck').isPresent()){
+  testOptions.unitTests.includeAndroidResources = true
+  sourceSets.test.java.srcDir 'src/deviceCheck/java'
+  testOptions.unitTests.all { systemProperty 'robolectric.dependency.repo.url','https://repo.maven.apache.org/maven2'
+    // Isolate Compose frame clocks across different Robolectric window configurations.
+    forkEvery = 1
+    if(project.hasProperty('liveCovers'))systemProperty 'liveCovers','yes'
+  }
+ }
+ compileOptions {
+  sourceCompatibility JavaVersion.VERSION_17
+  targetCompatibility JavaVersion.VERSION_17
+ }
+ kotlinOptions { jvmTarget = '17' }
+ sourceSets.main.assets.srcDirs = ['../../art','../../motion']
+}
+dependencies {
+ implementation 'com.google.mlkit:translate:17.0.3'
+ implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+ implementation platform('androidx.compose:compose-bom:2024.10.01')
+ implementation 'androidx.activity:activity-compose:1.9.3'
+ implementation 'androidx.compose.material3:material3:1.3.1'
+ implementation 'androidx.compose.material:material-icons-extended:1.7.5'
+ implementation 'androidx.window:window:1.3.0'
+ implementation 'androidx.media3:media3-session:1.5.1'
+ implementation 'androidx.media3:media3-exoplayer:1.5.1'
+ implementation 'androidx.room:room-ktx:2.6.1'
+ ksp 'androidx.room:room-compiler:2.6.1'
+ implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+ implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+ implementation 'androidx.lifecycle:lifecycle-common-java8:2.8.7'
+ implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+ implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+ implementation 'androidx.core:core-ktx:1.15.0'
+ implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
+ implementation 'androidx.annotation:annotation:1.9.1'
+ androidTestImplementation 'androidx.collection:collection:1.4.4'
+ testImplementation 'junit:junit:4.13.2'
+ if(project.providers.gradleProperty('deviceCheck').isPresent()) testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
