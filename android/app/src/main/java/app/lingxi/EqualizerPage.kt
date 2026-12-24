@@ -4,8 +4,16 @@ import android.net.Uri
 import android.os.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.*
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -136,33 +144,41 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean){
                     }
                 }
             }
-            val presets:@Composable ()->Unit={
-                val stock=remember{profiles.map{it.name to it.setting().withTone()}}
-                val custom=saved.map{it to Eq.decode(prefs.getString(prefix+it,"").orEmpty())}
-                val options=custom+stock
-                val selected=options.indexOfFirst{it.first==info && !pro}
+    val stock=remember{profiles.map{it.name to it.setting().withTone()}}
+    val custom=remember(saved){saved.map{it to Eq.decode(prefs.getString(prefix+it,"").orEmpty())}}
+    val options=remember(stock,custom){custom+stock}
+    val curves=remember(options){options.map{pair->pair.second.responsePlot().map{(it-pair.second.preamp)*2.6}}}
+    val selected=options.indexOfFirst{it.first==info && !pro}
+    val presets:@Composable ()->Unit={
                 val strip=rememberLazyListState(initialFirstVisibleItemIndex=selected.coerceAtLeast(0))
+                val closeInteraction=remember{MutableInteractionSource()}
                 Column(Modifier.fillMaxWidth().glass(21).padding(vertical=6.dp)){
-                    Row(Modifier.padding(horizontal=13.dp).height(34.dp).fillMaxWidth().clickable{ui.eqPanel=0},verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.padding(horizontal=13.dp).height(34.dp).fillMaxWidth()
+                        .clickable(interactionSource=closeInteraction,indication=null){ui.eqPanel=0},verticalAlignment=Alignment.CenterVertically){
                         Label(if(active)"听感预设  ·  "+info else "听感预设",14,Ink,true,Modifier.weight(1f))
                         Icon(I.ExpandLess,"收起预设",tint=Mist)
                     }
                     LazyRow(state=strip,contentPadding=PaddingValues(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                        itemsIndexed(options){i,pair->
+                        itemsIndexed(options,key={_,pair->pair.first}){i,pair->
                             val chosen=i==selected && active
-                            val tint by animateFloatAsState(if(chosen)1f else 0f,label="preset")
+                            val tint by animateFloatAsState(if(chosen)1f else 0f,tween(180,easing=FastOutSlowInEasing),label="preset")
+                            val cardInteraction=remember{MutableInteractionSource()}
                             Column(Modifier.width(96.dp).glass(15).background(Brush.linearGradient(listOf(Lagoon.copy(.14f*tint),Iris.copy(.21f*tint))))
-                                .semantics{this.selected=chosen}.clickable{change(pair.second,pair.first)}
+                                .semantics{this.selected=chosen}
+                                .clickable(interactionSource=cardInteraction,indication=null){change(pair.second,pair.first)}
                                 .padding(9.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                val curve=remember(pair.second){pair.second.responsePlot().map{(it-pair.second.preamp)*2.6}}
-                                Curve(curve,Modifier.fillMaxWidth().height(26.dp))
+                                Curve(curves[i],Modifier.fillMaxWidth().height(26.dp))
                                 Spacer(Modifier.height(3.dp))
                                 Label(pair.first,12,if(chosen)Blue else Ink,true)
                             }
                         }
                     }
-                    Text(profiles.find{it.name==info}?.hint?:if(selected>=0)"已保存的个人配置" else "轻点曲线试听，拖动推子微调",
-                        Modifier.padding(horizontal=14.dp,vertical=6.dp),fontSize=12.sp,lineHeight=17.sp,color=Mist)
+                    val hintText=profiles.find{it.name==info}?.hint?:if(selected>=0)"已保存的个人配置" else "轻点曲线试听，拖动推子微调"
+                    if(hintText.isNotEmpty()){
+                        Text(hintText,Modifier.padding(horizontal=14.dp,vertical=6.dp),fontSize=12.sp,lineHeight=17.sp,color=Mist)
+                    }else{
+                        Spacer(Modifier.height(4.dp))
+                    }
                 }
             }
             val wave:@Composable (Dp)->Unit={height->
@@ -175,13 +191,16 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean){
             }
             val scroll=ui.position("console")
             val secondary=ui.position("wave")
-            // Follow actual measured bounds during expansion, including large fonts
-            // and a live change of fold state. Do not depend on a fixed animation delay.
+            // Scroll once after expansion settles instead of cancelling/restarting
+            // animateScrollTo on every frame of the height transition.
             val target=if(wide && panel==1)secondary else scroll
-            val end=target.maxValue
-            LaunchedEffect(panel,target,end){
-                if(panel!=0 && end in 1 until Int.MAX_VALUE && target.value<end)
-                    target.animateScrollTo(end,tween(190))
+            LaunchedEffect(panel,wide){
+                if(panel!=0){
+                    delay(280)
+                    val end=target.maxValue
+                    if(end in 1 until Int.MAX_VALUE && target.value<end)
+                        target.animateScrollTo(end,tween(220,easing=FastOutSlowInEasing))
+                }
             }
             if(wide){
                 Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(14.dp)){
@@ -189,12 +208,22 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean){
                     Column(Modifier.weight(1f).verticalScroll(secondary)){
                         wave((availableHeight*.31f).coerceIn(110.dp,235.dp))
                         Spacer(Modifier.height(12.dp))
-                        if(panel==1)presets()
-                        else Column(Modifier.fillMaxWidth().glass(23).clickable{graph=true}.padding(16.dp)){
-                            Label("频响曲线",15,Ink,true)
-                            Curve(points,Modifier.padding(vertical=12.dp).fillMaxWidth().height(134.dp))
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                                listOf("20 Hz","200 Hz","2 kHz","20 kHz").forEach{Label(it,10,Mist)}
+                        AnimatedContent(
+                            targetState=panel==1,
+                            transitionSpec={
+                                (fadeIn(tween(220,easing=FastOutSlowInEasing))+expandVertically(tween(240,easing=FastOutSlowInEasing),expandFrom=Alignment.Top)) togetherWith
+                                    (fadeOut(tween(140,easing=FastOutLinearInEasing))+shrinkVertically(tween(200,easing=FastOutSlowInEasing),shrinkTowards=Alignment.Top)) using
+                                    SizeTransform(clip=false){_,_->spring(dampingRatio=0.9f,stiffness=380f)}
+                            },
+                            label="wide preset deck"
+                        ){open->
+                            if(open)presets()
+                            else Column(Modifier.fillMaxWidth().glass(23).clickable{graph=true}.padding(16.dp)){
+                                Label("频响曲线",15,Ink,true)
+                                Curve(points,Modifier.padding(vertical=12.dp).fillMaxWidth().height(134.dp))
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                    listOf("20 Hz","200 Hz","2 kHz","20 kHz").forEach{Label(it,10,Mist)}
+                                }
                             }
                         }
                     }
@@ -206,7 +235,15 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean){
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)){
                     Box(Modifier.onSizeChanged{deskHeight=it.height}){desk()}
                     Spacer(Modifier.height(10.dp))
-                    androidx.compose.animation.Crossfade(panel==1,animationSpec=tween(200),label="preset deck"){open->
+                    AnimatedContent(
+                        targetState=panel==1,
+                        transitionSpec={
+                            (fadeIn(tween(220,easing=FastOutSlowInEasing))+expandVertically(tween(250,easing=FastOutSlowInEasing),expandFrom=Alignment.Top)) togetherWith
+                                (fadeOut(tween(140,easing=FastOutLinearInEasing))+shrinkVertically(tween(210,easing=FastOutSlowInEasing),shrinkTowards=Alignment.Top)) using
+                                SizeTransform(clip=false){_,_->spring(dampingRatio=0.9f,stiffness=360f)}
+                        },
+                        label="preset deck"
+                    ){open->
                         if(open)presets() else wave(spare.coerceAtLeast(48.dp))
                     }
                     Spacer(Modifier.height(8.dp))

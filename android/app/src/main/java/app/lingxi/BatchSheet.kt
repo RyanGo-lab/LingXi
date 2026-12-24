@@ -53,7 +53,7 @@ import kotlin.math.*
     val worker=ui.app.scraper
     val status by worker.state.collectAsState()
     val pending=status.done<status.total
-    var goal by remember{mutableStateOf(when(ui.scrapeKind){"缺歌词"->Goal.WORDS;"缺封面"->Goal.COVER;else->Goal.BOTH})}
+    var goal by remember{mutableStateOf(when(ui.scrapeKind){"缺歌词"->Goal.WORDS;else->Goal.BOTH})}
     var name by remember{mutableStateOf(ui.prefs.getBoolean("normalize",true))}
     var local by remember{mutableStateOf(false)}
     var discard by remember{mutableStateOf(false)}
@@ -65,7 +65,7 @@ import kotlin.math.*
             TideProgress(progress=status.done.toFloat()/status.total.coerceAtLeast(1))
             Spacer(Modifier.height(8.dp))
             if(status.song.isNotEmpty())Label(status.song,14,Blue)
-            Text("已保存封面 "+status.covers+" 张",color=Blue,fontSize=14.sp)
+            Text("已保存封面 "+status.covers+" 张 · 歌词 "+status.lyrics+" 首",color=Blue,fontSize=14.sp)
             Text("已更新 "+status.saved+" 首  ·  跳过 "+status.skipped+" 首  ·  待核对 "+status.review.size+" 首",color=Mist,fontSize=13.sp)
             if(status.message.isNotBlank())Text(status.message,color=Mist,fontSize=12.sp)
             if(status.running)TextButton(onClick={worker.pause()}){Text("暂停")}
@@ -91,7 +91,7 @@ import kotlin.math.*
     if(!local){
         Toggle("用匹配结果校正歌名和歌手",name){name=it}
     }
-    val source=if(local)"仅访问已授权文件" else "LrcAPI 与 LRCLIB 等免费曲库"
+    val source=if(local)"仅访问已授权文件" else "Apple Music 官方原版封面与 LrcAPI / LRCLIB 歌词库"
     Text((if(local)source else "缺项才向 "+source+" 查询歌名与歌手，不上传音频。")+"\n保留已有封面、歌词和锁定的歌名。最匹配的可靠结果直接保存到曲库，拿不准的留给你核对。可逐首撤回。",Modifier.padding(vertical=12.dp),color=Mist,fontSize=13.sp,lineHeight=20.sp)
     Button(
         modifier=Modifier.fillMaxWidth(),onClick={

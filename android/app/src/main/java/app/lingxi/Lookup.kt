@@ -46,11 +46,13 @@ object Catalog {
  suspend fun get(app:Lingxi,url:String,contact:String):ByteArray=withContext(Dispatchers.IO){
     val lyrics=url.startsWith("https://api.lrc.cx/") || url.startsWith("https://lrclib.net/") || url.startsWith("https://vocadb.net/")
     val file=File(app.cacheDir,"catalog-"+java.util.UUID.nameUUIDFromBytes(url.toByteArray()))
-    val cache=url.startsWith("https://musicbrainz.org/")
+    val brainz=url.startsWith("https://musicbrainz.org/")
+    val cache=brainz || url.startsWith("https://itunes.apple.com/")
     if(cache && file.exists() && System.currentTimeMillis()-file.lastModified()<(if(file.length()<8)60000L else 7*86400000L))return@withContext file.readBytes()
     lock.withLock{
         val timeout=app.prefs.getInt("timeout",3).coerceIn(if(lyrics)9 else 6,15)*1000
-        delay((last+1550-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        val gap=if(brainz)1550L else 220L
+        delay((last+gap-SystemClock.elapsedRealtime()).coerceAtLeast(0))
         last=SystemClock.elapsedRealtime()
         val context=currentCoroutineContext()
         val bytes=requestBytes(url,contact,timeout){context.ensureActive()}
@@ -133,10 +135,10 @@ object Catalog {
         if(r.length>0 && t.duration>0 && abs(r.length-t.duration)>3500)" · 时长差异" else ""){returnY=scroll.value;chosen=r}
  }else{
     TextButton(enabled=job==null,onClick={chosen=null}){Text("返回候选列表")}
-    val missing=remember(t.id,t.cover,m){listOf(m.title.isNotBlank(),m.artist.isNotBlank(),t.album.isBlank() && m.album.isNotBlank(),
+    val missing=remember(t.id,t.cover,t.lyrics,m){listOf(m.title.isNotBlank(),m.artist.isNotBlank(),t.album.isBlank() && m.album.isNotBlank(),
         t.year.isBlank() && m.year.isNotBlank(),!t.validArt(),t.author.isBlank() && m.composer.isNotBlank(),
-        t.number.isBlank() && m.trackNo.isNotBlank())}
-    val fields=remember(t.id,t.cover,m){mutableStateListOf<Boolean>().apply{addAll(missing.mapIndexed{i,b->b && (i>=2 || !t.locked)})}}
+        t.number.isBlank() && m.trackNo.isNotBlank(),t.lyrics.isBlank() && !instrumentalTitle(m.title.ifBlank{t.title}))}
+    val fields=remember(t.id,t.cover,t.lyrics,m){mutableStateListOf<Boolean>().apply{addAll(missing.mapIndexed{i,b->b && (i>=2 || !t.locked)})}}
     var bytes by remember(m){mutableStateOf<ByteArray?>(null)}
     var preview by remember(m){mutableStateOf<ImageBitmap?>(null)}
     var retry by remember(m){mutableIntStateOf(0)}
@@ -166,16 +168,30 @@ object Catalog {
             val cover=if(onlyArt || include[4])withContext(Dispatchers.IO){
                 app.picture(t.id,requireNotNull(data)).also{require(it.isNotBlank())}
             } else t.cover
+            val wantLyrics=!onlyArt && include.getOrElse(7){false} && t.lyrics.isBlank()
+            val matchedLyrics=if(wantLyrics){
+                val qTitle=cleanTitle(m.title).ifBlank{title}
+                val qArtist=m.artist.ifBlank{artist}
+                val effDur=t.duration.takeIf{it>0L}?:m.length
+                runCatching{bestAutoLyrics(app,qTitle,qArtist,effDur,title,artist,true).first?.words.orEmpty()}.getOrDefault("")
+            } else ""
             val next=if(onlyArt)t.copy(cover=cover) else t.copy(
                 title=if(include[0])cleanTitle(m.title).ifBlank{t.title} else t.title,
                 artist=if(include[1])m.artist.ifBlank{t.artist} else t.artist,
                 album=if(include[2])t.album.ifBlank{m.album} else t.album,
                 year=if(include[3])t.year.ifBlank{m.year} else t.year,cover=cover,
                 author=if(include[5])m.composer else t.author,number=if(include[6])m.trackNo else t.number,
+                lyrics=if(matchedLyrics.isNotBlank())matchedLyrics else t.lyrics,
                 locked=t.locked || include[0] || include[1])
             if(app.db.revise(t,next,if(onlyArt)"在线封面" else "手动资料校正")){
                 ui.sheet=""
-                android.widget.Toast.makeText(app,if(onlyArt)"封面已保存" else "所选资料已保存",android.widget.Toast.LENGTH_SHORT).show()
+                val toast=when{
+                    onlyArt->"封面已保存"
+                    wantLyrics && matchedLyrics.isNotBlank()->"资料、封面与歌词已一并保存"
+                    wantLyrics->"资料与封面已保存（暂未匹配到可靠歌词）"
+                    else->"所选资料已保存"
+                }
+                android.widget.Toast.makeText(app,toast,android.widget.Toast.LENGTH_SHORT).show()
             }else note="没有变更或资料已更新"
         }
     }
@@ -193,7 +209,21 @@ object Catalog {
         }
     }
     Text(if(error.isNotEmpty() && fields[4])"可重试封面，或取消勾选封面后只保存其他资料。" else "只修改曲库资料，可逐首撤回。",fontSize=13.sp,color=Mist)
-    listOf("标题  "+m.title,"歌手  "+m.artist,"专辑  "+m.album,"年份  "+m.year,"封面 · "+(if(m.release.isEmpty())"在线匹配" else "Cover Art Archive"),"作曲  "+m.composer,"曲序  "+m.trackNo).forEachIndexed{i,s->
+    val coverSource=when{
+        m.source=="Apple Music"->"Apple Music 官方原版"
+        m.release.isNotEmpty()->"Cover Art Archive"
+        else->"在线匹配"
+    }
+    listOf(
+        0 to "标题  "+m.title,
+        1 to "歌手  "+m.artist,
+        2 to "专辑  "+m.album,
+        4 to "封面 · "+coverSource,
+        7 to "同步补全歌词（缺歌词时自动匹配）",
+        3 to "年份  "+m.year,
+        5 to "作曲  "+m.composer,
+        6 to "曲序  "+m.trackNo
+    ).forEach{(i,s)->
         Row(verticalAlignment=Alignment.CenterVertically){
             Checkbox(fields[i],{fields[i]=it},enabled=job==null && (missing[i] || (i==4 && bytes!=null)));Text(s,fontSize=14.sp)
         }

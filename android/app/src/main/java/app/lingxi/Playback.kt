@@ -134,6 +134,11 @@ class Playback:MediaSessionService(),Player.Listener{
  }
  override fun onEvents(player:Player,events:Player.Events){
     if(events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState==Player.STATE_ENDED)resetSleep()
+    if(player.playbackState==Player.STATE_READY && player.duration>0L){
+        val id=player.currentMediaItem?.mediaId?.substringBefore('/')
+        val dur=player.duration
+        if(id!=null)app.scope.launch{app.db.fixDuration(id,dur)}
+    }
     save(events.contains(Player.EVENT_TIMELINE_CHANGED))
  }
  private fun save(queue:Boolean){

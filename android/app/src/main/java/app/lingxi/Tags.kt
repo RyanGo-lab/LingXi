@@ -86,6 +86,149 @@ object Flac {
     }
  }
 }
+
+// Lossless ID3v2.3 rewriter for MP3: replaces standard metadata/lyrics/cover frames while
+// copying the audio payload verbatim and verifying it with SHA-256.
+object Mp3Tag {
+ private val managed=setOf("TIT2","TPE1","TALB","TYER","TDRC","TRCK","TCOM","USLT","APIC")
+ private fun syncInt(b:ByteArray,off:Int):Int =
+    ((b[off].toInt() and 0x7f) shl 21) or ((b[off+1].toInt() and 0x7f) shl 14) or
+    ((b[off+2].toInt() and 0x7f) shl 7) or (b[off+3].toInt() and 0x7f)
+ private fun writeSyncInt(out:OutputStream,v:Int){
+    out.write((v ushr 21) and 0x7f)
+    out.write((v ushr 14) and 0x7f)
+    out.write((v ushr 7) and 0x7f)
+    out.write(v and 0x7f)
+ }
+ private fun utf16Frame(id:String,text:String):ByteArray{
+    val payload=ByteArrayOutputStream()
+    payload.write(1) // UTF-16 with BOM
+    payload.write(byteArrayOf(0xff.toByte(),0xfe.toByte()))
+    payload.write(text.toByteArray(Charsets.UTF_16LE))
+    return frame(id,payload.toByteArray())
+ }
+ private fun usltFrame(lyrics:String):ByteArray{
+    val payload=ByteArrayOutputStream()
+    payload.write(1) // UTF-16 with BOM
+    payload.write("und".toByteArray(Charsets.ISO_8859_1))
+    payload.write(byteArrayOf(0xff.toByte(),0xfe.toByte(),0,0)) // empty content descriptor
+    payload.write(byteArrayOf(0xff.toByte(),0xfe.toByte()))
+    payload.write(lyrics.toByteArray(Charsets.UTF_16LE))
+    return frame("USLT",payload.toByteArray())
+ }
+ private fun apicFrame(jpeg:ByteArray):ByteArray{
+    val payload=ByteArrayOutputStream()
+    payload.write(0) // ISO-8859-1
+    payload.write("image/jpeg".toByteArray(Charsets.ISO_8859_1))
+    payload.write(0)
+    payload.write(3) // Front Cover
+    payload.write(0) // empty description
+    payload.write(jpeg)
+    return frame("APIC",payload.toByteArray())
+ }
+ private fun frame(id:String,body:ByteArray):ByteArray{
+    val out=ByteArrayOutputStream(10+body.size)
+    DataOutputStream(out).use{d->
+        d.write(id.toByteArray(Charsets.ISO_8859_1),0,4)
+        d.writeInt(body.size)
+        d.writeShort(0)
+        d.write(body)
+    }
+    return out.toByteArray()
+ }
+ private fun digest(input:InputStream,output:OutputStream?=null):ByteArray{
+    val md=MessageDigest.getInstance("SHA-256")
+    val buf=ByteArray(65536);var total=0L
+    while(true){
+        val n=input.read(buf);if(n<0)break
+        total+=n;md.update(buf,0,n);output?.write(buf,0,n)
+    }
+    require(total>0)
+    return md.digest()
+ }
+ private fun skipOldHeader(input:BufferedInputStream):List<ByteArray>{
+    input.mark(16)
+    val head=ByteArray(10)
+    var got=0
+    while(got<10){
+        val n=input.read(head,got,10-got);if(n<0)break;got+=n
+    }
+    if(got<10 || head[0]!='I'.code.toByte() || head[1]!='D'.code.toByte() || head[2]!='3'.code.toByte()){
+        input.reset()
+        return emptyList()
+    }
+    val version=head[3].toInt() and 0xff
+    val flags=head[5].toInt() and 0xff
+    val tagSize=syncInt(head,6)
+    require(tagSize in 0..32*1024*1024)
+    val raw=ByteArray(tagSize)
+    DataInputStream(input).readFully(raw)
+    if((flags and 0x10)!=0){
+        // ID3v2.4 footer (10 bytes)
+        DataInputStream(input).readFully(ByteArray(10))
+    }
+    // Preserve non-managed ID3v2.3 frames (e.g. ReplayGain TXXX) when header is standard v2.3.
+    if(version!=3 || (flags and 0xc0)!=0)return emptyList()
+    val kept=mutableListOf<ByteArray>()
+    var pos=0
+    while(pos+10<=raw.size){
+        if(raw[pos]==0.toByte())break
+        val id=String(raw,pos,4,Charsets.ISO_8859_1)
+        val len=ByteBuffer.wrap(raw,pos+4,4).int
+        if(len<0 || pos+10+len>raw.size)break
+        if(id !in managed && id.all{it in 'A'..'Z' || it in '0'..'9'}){
+            kept+=raw.copyOfRange(pos,pos+10+len)
+        }
+        pos+=10+len
+    }
+    return kept
+ }
+ fun copyChecked(input:InputStream,file:File,updates:Map<String,String>,picture:ByteArray?=null){
+    val buffered=if(input is BufferedInputStream)input else BufferedInputStream(input,65536)
+    val preserved=skipOldHeader(buffered)
+    val frames=ByteArrayOutputStream()
+    updates["TITLE"]?.takeIf{it.isNotBlank()}?.let{frames.write(utf16Frame("TIT2",it))}
+    updates["ARTIST"]?.takeIf{it.isNotBlank()}?.let{frames.write(utf16Frame("TPE1",it))}
+    updates["ALBUM"]?.takeIf{it.isNotBlank()}?.let{frames.write(utf16Frame("TALB",it))}
+    updates["DATE"]?.takeIf{it.isNotBlank()}?.let{frames.write(utf16Frame("TYER",it))}
+    updates["TRACKNUMBER"]?.takeIf{it.isNotBlank()}?.let{frames.write(utf16Frame("TRCK",it))}
+    updates["COMPOSER"]?.takeIf{it.isNotBlank()}?.let{frames.write(utf16Frame("TCOM",it))}
+    updates["LYRICS"]?.takeIf{it.isNotBlank()}?.let{frames.write(usltFrame(it))}
+    if(picture!=null && picture.isNotEmpty())frames.write(apicFrame(picture))
+    preserved.forEach{frames.write(it)}
+    val tagBytes=frames.toByteArray()
+    require(tagBytes.size<=32*1024*1024)
+
+    val expected=file.outputStream().buffered().use{out->
+        out.write(byteArrayOf('I'.code.toByte(),'D'.code.toByte(),'3'.code.toByte(),3,0,0))
+        writeSyncInt(out,tagBytes.size)
+        out.write(tagBytes)
+        digest(buffered,out)
+    }
+    file.inputStream().buffered().use{check->
+        val h=ByteArray(10)
+        DataInputStream(check).readFully(h)
+        require(h[0]=='I'.code.toByte() && h[1]=='D'.code.toByte() && h[2]=='3'.code.toByte() && h[3]==3.toByte())
+        val sz=syncInt(h,6)
+        require(sz==tagBytes.size)
+        val writtenTag=ByteArray(sz)
+        DataInputStream(check).readFully(writtenTag)
+        require(writtenTag.contentEquals(tagBytes))
+        require(digest(check).contentEquals(expected))
+    }
+ }
+}
+
+fun supportsDirectTagWrite(file:String):Boolean =
+    file.endsWith(".flac",true) || file.endsWith(".mp3",true)
+
+fun writeTagsChecked(fileName:String,input:InputStream,target:File,updates:Map<String,String>,picture:ByteArray?){
+    when{
+        fileName.endsWith(".flac",true)->Flac.copyChecked(input,target,updates,picture)
+        fileName.endsWith(".mp3",true)->Mp3Tag.copyChecked(input,target,updates,picture)
+        else->error("暂不支持直接写入该音频格式")
+    }
+}
 fun id3Lyrics(input:InputStream):String{
  val d=DataInputStream(input)
  if(d.readUnsignedByte()!=73 || d.readUnsignedByte()!=68 || d.readUnsignedByte()!=51)return ""

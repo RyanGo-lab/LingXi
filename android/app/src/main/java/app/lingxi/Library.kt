@@ -78,6 +78,10 @@ data class NowCard(val title:String,val artist:String,val album:String,val cover
  @Query("SELECT * FROM EditLog WHERE trackId=:id ORDER BY entry DESC LIMIT 1") suspend fun latest(id:String):EditLog?
  @Query("SELECT reason FROM EditLog WHERE trackId=:id ORDER BY entry DESC LIMIT 1") fun lastReason(id:String):Flow<String?>
  @Delete suspend fun erase(log:EditLog)
+ @Query("DELETE FROM EditLog WHERE trackId=:id") suspend fun clearLog(id:String)
+ @Transaction suspend fun resetTracks(rows:List<Track>){
+    for(t in rows){save(t);clearLog(t.id)}
+ }
  @Transaction suspend fun revise(old:Track,edited:Track,reason:String):Boolean{
     val current=find(old.id)?:return false
     if(old.id!=edited.id || current.file!=old.file || current.location!=old.location)return false
@@ -109,11 +113,13 @@ data class NowCard(val title:String,val artist:String,val album:String,val cover
    cover=CASE WHEN cover=:oldCover AND :cover!='' THEN :cover ELSE cover END,
    lyrics=CASE WHEN lyrics='' THEN :words ELSE lyrics END,
    sampleRate=CASE WHEN :rate!='' THEN :rate ELSE sampleRate END,
-   bits=CASE WHEN :depth!='' THEN :depth ELSE bits END WHERE id=:id""")
- suspend fun restore(id:String,oldCover:String,cover:String,words:String,rate:String,depth:String)
+   bits=CASE WHEN :depth!='' THEN :depth ELSE bits END,
+   duration=CASE WHEN duration<=0 AND :dur>0 THEN :dur ELSE duration END WHERE id=:id""")
+ suspend fun restore(id:String,oldCover:String,cover:String,words:String,rate:String,depth:String,dur:Long=0L)
  @Transaction suspend fun restoreAll(rows:List<Pair<Track,Track>>){
-    for((old,t) in rows)restore(old.id,old.cover,t.cover,t.lyrics,t.sampleRate,t.bits)
+    for((old,t) in rows)restore(old.id,old.cover,t.cover,t.lyrics,t.sampleRate,t.bits,t.duration)
  }
+ @Query("UPDATE Track SET duration=:dur WHERE id=:id AND duration<=0 AND :dur>0") suspend fun fixDuration(id:String,dur:Long)
  @Query("UPDATE Track SET favorite=NOT favorite WHERE id=:id") suspend fun like(id:String)
  @Query("UPDATE Track SET played=:now, count=count+1 WHERE id=:id") suspend fun heard(id:String,now:Long)
  @Query("UPDATE Track SET played=0,count=0 WHERE id=:id OR :id=''") suspend fun forget(id:String)
@@ -205,7 +211,7 @@ class Lingxi:Application(){
         if(u.authority=="com.android.externalstorage.documents")runCatching{Docs.getDocumentId(u).substringBeforeLast('/',"")}.getOrDefault("") else ""
     }
     if(isBlocked(dir,blocked.value))return null
-    if(prev!=null && (changed==0L || (prev.changed==changed && prev.size==size)) && prev.validArt() && prev.lyrics.isNotBlank() && prev.folder==dir)return prev
+    if(prev!=null && (changed==0L || (prev.changed==changed && prev.size==size)) && prev.validArt() && prev.lyrics.isNotBlank() && prev.folder==dir && prev.duration>0L)return prev
     val file=name.ifBlank{runCatching{contentResolver.query(u,arrayOf("_display_name"),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}}.getOrNull()?:u.lastPathSegment.orEmpty()}
     val (title,artist)=identify(file)
     val incoming=Track(location=u.toString(),file=file,title=title,artist=artist,folder=dir,size=size)
@@ -218,9 +224,10 @@ class Lingxi:Application(){
     val parsed=try {
         m.setDataSource(this,u)
         fun get(k:Int)=m.extractMetadata(k).orEmpty().trim()
-        val duration=get(Tags.METADATA_KEY_DURATION).toLongOrNull()?:0
-        if(filter && duration in 1L..29999L && prefs.getBoolean("short",true))return null
+        val rawDuration=get(Tags.METADATA_KEY_DURATION).toLongOrNull()?:0
         val local=readLocal(t,u,m,lrc,jpg)
+        val duration=rawDuration.takeIf{it>0}?:local.duration
+        if(filter && duration in 1L..29999L && prefs.getBoolean("short",true))return null
         val info=local.tags
         fun gain(key:String)=info[key]?.trim()?.substringBefore(' ')?.toFloatOrNull()?.takeIf{it.isFinite()}
         val data=t.copy(trackGain=gain("REPLAYGAIN_TRACK_GAIN"),albumGain=gain("REPLAYGAIN_ALBUM_GAIN"),peak=gain("REPLAYGAIN_TRACK_PEAK"),duration=duration.takeIf{it>0}?:t.duration,size=size.takeIf{it>0}?:t.size,changed=changed,file=file,folder=dir.ifBlank{t.folder},lyrics=local.lyrics,cover=local.cover,
@@ -231,8 +238,8 @@ class Lingxi:Application(){
             album=get(Tags.METADATA_KEY_ALBUM).ifBlank{t.album},author=get(Tags.METADATA_KEY_AUTHOR).ifBlank{t.author},year=get(Tags.METADATA_KEY_YEAR).ifBlank{t.year},number=get(Tags.METADATA_KEY_CD_TRACK_NUMBER).ifBlank{t.number})
     }catch(e:Exception){
         val local=readLocal(t,u,null,lrc,jpg)
-        if(filter && before==null && local.cover.isBlank() && local.lyrics.isBlank() && local.rate.isBlank())return null
-        t.copy(lyrics=local.lyrics,cover=local.cover,bits=local.bits,sampleRate=local.rate)
+        if(filter && before==null && local.cover.isBlank() && local.lyrics.isBlank() && local.rate.isBlank() && local.duration<=0L)return null
+        t.copy(lyrics=local.lyrics,cover=local.cover,bits=local.bits,sampleRate=local.rate,duration=local.duration.takeIf{it>0}?:t.duration)
     }finally{runCatching{m.release()}}
     if(before!=null && parsed==before)return before
     currentCoroutineContext().ensureActive()

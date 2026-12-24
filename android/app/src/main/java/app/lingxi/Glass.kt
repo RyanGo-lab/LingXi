@@ -4,8 +4,10 @@ import android.net.Uri
 import android.os.*
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -63,10 +65,14 @@ fun Modifier.glass(radius:Int=22):Modifier{
  Text(title,Modifier.padding(start=7.dp,top=20.dp,bottom=8.dp),fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=Mist,letterSpacing=1.2.sp)
 }
 @Composable fun Toggle(label:String,on:Boolean,click:(Boolean)->Unit){
- Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable{click(!on)},verticalAlignment=Alignment.CenterVertically){
+ val interaction=remember{MutableInteractionSource()}
+ Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+     .clickable(interactionSource=interaction,indication=null){click(!on)},
+     verticalAlignment=Alignment.CenterVertically){
     Label(label,15,Ink,false,Modifier.weight(1f))
-    val offset by animateDpAsState(if(on)18.dp else 0.dp,tween(200),label="switch")
-    Box(Modifier.size(44.dp,26.dp).clip(CircleShape).background(if(on)Blue else Mist.copy(.24f)).padding(3.dp)){
+    val offset by animateDpAsState(if(on)18.dp else 0.dp,spring(dampingRatio=0.78f,stiffness=520f),label="switch")
+    val trackColor by animateColorAsState(if(on)Blue else Mist.copy(.24f),tween(180,easing=FastOutSlowInEasing),label="switchTrack")
+    Box(Modifier.size(44.dp,26.dp).clip(CircleShape).background(trackColor).padding(3.dp)){
         Box(Modifier.offset{IntOffset(offset.roundToPx(),0)}.size(20.dp).shadow(2.dp,CircleShape).background(White,CircleShape))
     }
  }

@@ -36,9 +36,10 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 fun Lighting.tint(q:Float):Color{
- val a=if(q>.5f)3 else 0
- val k=(q*2-a/3).coerceIn(0f,1f)
- fun channel(i:Int)=(colors[a+i]*(1-k)+colors[a+i+3]*k).coerceIn(0f,1f)
+ val sq=if(q.isFinite())q.coerceIn(0f,1f) else 0f
+ val a=if(sq>.5f)3 else 0
+ val k=(sq*2-a/3).coerceIn(0f,1f)
+ fun channel(i:Int)=(colors[a+i]*(1-k)+colors[a+i+3]*k).let{if(it.isFinite())it.coerceIn(0f,1f) else 0f}
  return Color(channel(0),channel(1),channel(2))
 }
 

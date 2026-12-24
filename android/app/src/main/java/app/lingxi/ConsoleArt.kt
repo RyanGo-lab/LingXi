@@ -6,6 +6,7 @@ import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -233,9 +234,10 @@ internal fun panLabel(v:Double)=if(abs(v)<.005)"居中" else (if(v<0)"左 " else
 }
 
 @Composable private fun PearlToggle(on:Boolean,action:()->Unit){
-    val u by animateFloatAsState(if(on)1f else 0f,spring(.81f,425f),label="power")
+    val u by animateFloatAsState(if(on)1f else 0f,spring(.80f,480f),label="power")
+    val interaction=remember{MutableInteractionSource()}
     Box(Modifier.size(40.dp,30.dp).semantics{role=Role.Switch;stateDescription=if(on)"开" else "关"}
-        .clickable(onClick=action),contentAlignment=Alignment.Center){
+        .clickable(interactionSource=interaction,indication=null,onClick=action),contentAlignment=Alignment.Center){
         Box(Modifier.size(37.dp,21.dp).clip(CircleShape).background(Mist.copy(.26f))){
             Box(Modifier.fillMaxSize().graphicsLayer{alpha=u}.background(currentInk))
             Box(Modifier.padding(2.dp).offset{IntOffset((16.dp.toPx()*u).roundToInt(),0)}.size(17.dp)
@@ -276,7 +278,8 @@ internal fun panLabel(v:Double)=if(abs(v)<.005)"居中" else (if(v<0)"左 " else
     Column(Modifier.fillMaxWidth().shadow(6.dp,shape,ambientColor=Lagoon,spotColor=Iris).glass(23)
         .border(1.4.dp,Brush.linearGradient(listOf(Lagoon.copy(.36f),White,White,Iris.copy(.41f))),shape)){
         Row(Modifier.padding(start=13.dp,end=12.dp,top=6.dp).height(36.dp),verticalAlignment=Alignment.CenterVertically){
-            Row(Modifier.weight(1f).clip(CircleShape).clickable(onClick=presets),verticalAlignment=Alignment.CenterVertically){
+            val presetInteraction=remember{MutableInteractionSource()}
+            Row(Modifier.weight(1f).clickable(interactionSource=presetInteraction,indication=null,onClick=presets),verticalAlignment=Alignment.CenterVertically){
                 Label(name,16,Ink,true,Modifier.weight(1f,false))
                 Icon(if(expanded)I.ExpandLess else I.ExpandMore,"选择预设",Modifier.size(19.dp),tint=Mist)
             }

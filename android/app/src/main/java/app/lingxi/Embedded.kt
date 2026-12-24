@@ -37,7 +37,7 @@ fun imageSample(width:Int,height:Int):Int{
  return sample
 }
 data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,var bits:Int=0,
- var tags:Map<String,String> = emptyMap()){
+ var tags:Map<String,String> = emptyMap(),var duration:Long=0L){
  private fun words(s:String){
     val clean=s.trim('\u0000','\uFEFF',' ','\n','\r')
     if(clean.isBlank() || clean.length>TEXT_LIMIT)return
@@ -140,17 +140,48 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
  }
  private fun mp4(d:DataInputStream){
     fun atoms(total:Long,depth:Int,parent:String){
-        require(depth<=8)
+        require(depth<=10)
         var left=total
         while(left>=8){
             val size=d.readInt().toLong() and 0xffffffffL
             val key=String(d.block(4),Charsets.ISO_8859_1)
-            val len=if(size==1L)d.readLong()-16 else size-8
-            if(len<0 || len>left-(if(size==1L)16 else 8))return
-            left-=len+if(size==1L)16 else 8
+            val header=if(size==1L)16L else 8L
+            val len=when(size){
+                0L->left-8L
+                1L->d.readLong()-16L
+                else->size-8L
+            }
+            if(len<0 || len>left-header)return
+            left-=len+header
             when{
+                key=="mvhd" && len>=20L->{
+                    val ver=d.readUnsignedByte()
+                    d.discard(3)
+                    if(ver==0 && len>=20L){
+                        d.discard(8)
+                        val scale=d.readInt().toLong() and 0xffffffffL
+                        val dur=d.readInt().toLong() and 0xffffffffL
+                        if(scale>0L && dur>0L && duration<=0L)duration=dur*1000L/scale
+                        d.discard(len-20L)
+                    }else if(ver==1 && len>=32L){
+                        d.discard(16)
+                        val scale=d.readInt().toLong() and 0xffffffffL
+                        val dur=d.readLong()
+                        if(scale>0L && dur>0L && duration<=0L)duration=dur*1000L/scale
+                        d.discard(len-32L)
+                    }else d.discard(len-4L)
+                }
                 key=="meta" && len>=4->{d.discard(4);atoms(len-4,depth+1,key)}
-                key in listOf("moov","udta","ilst","covr","©lyr")->atoms(len,depth+1,key)
+                key=="stsd" && len>=8->{d.discard(8);atoms(len-8,depth+1,key)}
+                key=="alac" && parent=="stsd" && len>=28->{d.discard(28);atoms(len-28,depth+1,key)}
+                key=="alac" && parent=="alac" && len in 24L..64L->{
+                    val payload=d.block(len.toInt())
+                    AlacConfig.parse(payload)?.let{cfg->
+                        if(rate<=0)rate=cfg.sampleRate
+                        if(bits<=0)bits=cfg.bitDepth
+                    }
+                }
+                key in listOf("moov","trak","mdia","minf","stbl","udta","ilst","covr","©lyr")->atoms(len,depth+1,key)
                 key=="data" && len in 8L..IMAGE_LIMIT.toLong() && (parent=="covr" || parent=="©lyr")->{
                     val kind=d.readInt();d.readInt()
                     val payload=d.block(len.toInt()-8)

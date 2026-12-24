@@ -85,11 +85,11 @@ class Ui(val app:Lingxi,val p:MediaController){
  var scrapeKind="全部"
  var target by mutableStateOf<Track?>(null)
  var search by mutableStateOf("")
- var group by mutableStateOf("全部")
+ var group by mutableStateOf(prefs.getString("library.group","全部").orEmpty().ifBlank{"全部"})
  val meter=SoundMeter()
  var eqPanel by mutableIntStateOf(0)
- var libraryFolder by mutableStateOf<String?>(null)
- var chosen by mutableStateOf("")
+ var libraryFolder by mutableStateOf<String?>(prefs.getString("library.folder",null))
+ var chosen by mutableStateOf(prefs.getString("library.chosen","").orEmpty())
  var revision by mutableIntStateOf(0)
  var pet by mutableIntStateOf(prefs.getInt("pet",0).coerceIn(0,2))
  var dolphin by mutableStateOf(prefs.getBoolean("pet.dolphin",false))
@@ -258,7 +258,7 @@ class Ui(val app:Lingxi,val p:MediaController){
                 Diagnostics.motion(now,before,cadence.period)
                 val dt=((now-before)/1e9f).coerceAtMost(.05f);before=now
                 if(last!=Monitor.generation){last=Monitor.generation;if(!ui.loop)ui.lights.clear()}
-                val data=if(p.isPlaying && !ui.loop)Monitor.at(p.currentPosition-ui.sync) else null
+                val data=if(p.isPlaying && !ui.loop)Monitor.live(p.currentPosition-ui.sync) else null
                 ui.lights.step(dt,data,ui.loop,if(ui.follow)ui.coverMatch else ui.theme,ui.palettes,ui.gain)
                 if(p.isPlaying && !ui.loop){
                     Diagnostics.attempts++

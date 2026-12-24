@@ -24,16 +24,51 @@ suspend fun findBrainz(app:Lingxi,title:String,artist:String,length:Long,contact
 enum class Goal(val label:String){COVER("补封面"),WORDS("补歌词"),BOTH("补齐资料")}
 data class WorkPlan(val ids:List<String>,val goal:Goal,val correct:Boolean,val local:Boolean,val expanded:Boolean=true)
 data class ScrapeState(val total:Int=0,val done:Int=0,val saved:Int=0,val skipped:Int=0,
-    val review:List<String> = emptyList(),val running:Boolean=false,val song:String="",val message:String="",val covers:Int=0)
+    val review:List<String> = emptyList(),val running:Boolean=false,val song:String="",val message:String="",val covers:Int=0,val lyrics:Int=0)
+
+internal fun Hit.autoUsable(title:String,artist:String,length:Long):Boolean{
+    val fit=matchFor(title,artist,length)
+    if(fit.safe)return true
+    if(source!="LrcAPI" || !synced || cues<4 || fit.variant)return false
+    val base=fit(title,artist,length,song,this.artist,duration)
+    val withinEnd=length<=0L || lastCue<=length+4000L
+    return withinEnd && base.safe && lastCue>=10000L
+}
+
+internal suspend fun bestAutoLyrics(
+    app:Lingxi,
+    primaryTitle:String,
+    primaryArtist:String,
+    length:Long,
+    altTitle:String="",
+    altArtist:String="",
+    expanded:Boolean=true,
+    trace:MutableList<String>?=null,
+    seen:MutableMap<String,List<Match>>?=null
+):Pair<Hit?,List<Hit>>{
+    val pairs=buildList{
+        if(primaryTitle.isNotBlank())add(primaryTitle to primaryArtist)
+        if(altTitle.isNotBlank() && (altTitle!=primaryTitle || altArtist!=primaryArtist))add(altTitle to altArtist)
+    }
+    var lastHits=emptyList<Hit>()
+    for((qTitle,qArtist) in pairs){
+        val hits=searchLyrics(app,qTitle,qArtist,length,0,expanded,trace,seen)
+        lastHits=hits
+        val best=hits.firstOrNull{it.autoUsable(qTitle,qArtist,length)}
+        if(best!=null)return best to hits
+    }
+    return null to lastHits
+}
+
 class Scraper(private val app:Lingxi){
  private val prefs=app.getSharedPreferences("scrape5",0)
  private var task:Job?=null
  private var plan=WorkPlan(prefs.getString("ids","").orEmpty().split(',').filter{it.isNotBlank()},
     Goal.entries[prefs.getInt("goal",0)],prefs.getBoolean("correct",true),prefs.getBoolean("local",false),prefs.getBoolean("expanded",false))
  val state=MutableStateFlow(ScrapeState(plan.ids.size,prefs.getInt("done",0),prefs.getInt("saved",0),prefs.getInt("skipped",0),
-    prefs.getString("review","").orEmpty().split(',').filter{it.isNotBlank()},covers=prefs.getInt("covers",0)))
+    prefs.getString("review","").orEmpty().split(',').filter{it.isNotBlank()},covers=prefs.getInt("covers",0),lyrics=prefs.getInt("lyrics",0)))
  private fun checkpoint(s:ScrapeState){
-    prefs.edit().putInt("done",s.done).putInt("saved",s.saved).putInt("covers",s.covers).putInt("skipped",s.skipped)
+    prefs.edit().putInt("done",s.done).putInt("saved",s.saved).putInt("covers",s.covers).putInt("lyrics",s.lyrics).putInt("skipped",s.skipped)
         .putString("review",s.review.joinToString(",")).apply()
     state.value=s
  }
@@ -65,17 +100,21 @@ class Scraper(private val app:Lingxi){
                 state.value=prev.copy(song=song?.title.orEmpty())
                 var saved=false
                 var covered=false
+                var worded=false
                 var review=false
                 var reason=""
                 if(song!=null && !isBlocked(song.folder,app.blocked.value)){
                     try{
                         val lackedCover=!song.validArt()
+                        val lackedWords=song.lyrics.isBlank()
                         val result=matchSong(song,dirs)
                         ensureActive()
                         if(!isBlocked(song.folder,app.blocked.value)){
                             val change=result.first!=song
                             if(change)saved=app.db.revise(song,result.first,"一键刮削")
-                            covered=saved && lackedCover && app.db.find(id)?.validArt()==true
+                            val latest=if(saved)app.db.find(id) else null
+                            covered=saved && lackedCover && latest?.validArt()==true
+                            worded=saved && lackedWords && latest?.lyrics?.isNotBlank()==true
                             review=result.second.isNotEmpty() || change && !saved
                             reason=if(change && !saved)"资料刚刚更新，请重新核对" else result.second
                         }
@@ -88,6 +127,7 @@ class Scraper(private val app:Lingxi){
                 prefs.edit().putString("why.$id",reason.ifBlank{null}).apply()
                 checkpoint(prev.copy(done=index+1,saved=prev.saved+if(saved)1 else 0,
                     covers=prev.covers+if(covered)1 else 0,
+                    lyrics=prev.lyrics+if(worded)1 else 0,
                     skipped=prev.skipped+if(!saved && !review)1 else 0,
                     review=if(review)prev.review+id else prev.review,message=if(reason.isNotBlank())reason else prev.message))
             }
@@ -103,7 +143,8 @@ class Scraper(private val app:Lingxi){
     val wantsMeta=plan.goal==Goal.BOTH && !t.locked && (t.album.isBlank() || t.artist.isBlank() || t.year.isBlank())
     if(!wantsArt && !wantsText && !wantsMeta)return t to ""
     var result=t
-    if(wantsArt || wantsText){
+    var effectiveDuration=t.duration
+    if(wantsArt || wantsText || effectiveDuration<=0L){
         val files=runCatching{app.neighbours(t,dirs)}.getOrDefault(emptyMap())
         val m=MediaMetadataRetriever()
         val local=try{
@@ -112,6 +153,7 @@ class Scraper(private val app:Lingxi){
         }finally{runCatching{m.release()}}
         if(wantsArt && local.cover.isNotBlank())result=result.copy(cover=local.cover)
         if(wantsText && local.lyrics.isNotBlank())result=result.copy(lyrics=local.lyrics)
+        if(effectiveDuration<=0L && local.duration>0L)effectiveDuration=local.duration
     }
     val (title,artist)=t.searchName()
     fun patchNames(name:String,who:String){
@@ -130,20 +172,12 @@ class Scraper(private val app:Lingxi){
     }
     if(!plan.local && title.isNotBlank()){
         val seen=mutableMapOf<String,List<Match>>()
-        if(wantsText && result.lyrics.isBlank())fetch("歌词"){
-            val trace=mutableListOf<String>()
-            val hits=searchLyrics(app,title,artist,t.duration,0,plan.expanded,trace,seen)
-            if(hits.none{it.matchFor(title,artist,t.duration).safe})problem=
-                (if(hits.isEmpty())"未找到歌词" else "有候选，歌手、版本或时长需核对")+" · "+trace.distinct().joinToString("，")
-            val best=hits.firstOrNull()
-            if(best!=null && best.matchFor(title,artist,t.duration).safe){
-                result=result.copy(lyrics=best.words)
-                patchNames(best.song,best.artist)
-            }
-        }
+        var matchedTitle=title
+        var matchedArtist=artist
+        // Resolve official album/cover first so lyrics lookup benefits from verified title, artist and duration.
         if(wantsArt && !result.validArt() || wantsMeta)fetch("专辑"){
-            val found=findRecordings(app,title,artist,t.duration,seen=seen)
-            val ranked=found.filter{it.matchFor(title,artist,t.duration).safe}
+            val found=findRecordings(app,title,artist,effectiveDuration,seen=seen)
+            val ranked=found.filter{it.matchFor(title,artist,effectiveDuration).safe}
             val ambiguous=artist.isBlank() && ranked.map{normalizedSong(it.artist)}.distinct().size>1
             val rows=if(ambiguous)emptyList() else ranked
             if(wantsArt && !result.validArt() && rows.isEmpty())problem=when{
@@ -154,7 +188,7 @@ class Scraper(private val app:Lingxi){
             var match=rows.firstOrNull()
             if(wantsArt && !result.validArt()){
                 var last:Exception?=null
-                for(row in rows.distinctBy{it.artLinks().first()}.take(3)){
+                for(row in rows.distinctBy{it.artLinks().firstOrNull().orEmpty()}.take(3)){
                     val art=try{loadCover(app,t,row)}
                     catch(e:CancellationException){throw e}
                     catch(e:Exception){
@@ -166,9 +200,22 @@ class Scraper(private val app:Lingxi){
                 if(!result.validArt())last?.let{problem="封面 · "+problemName(it)}
             }
             match?.let{m->
+                if(m.title.isNotBlank())matchedTitle=cleanTitle(m.title)
+                if(m.artist.isNotBlank())matchedArtist=m.artist
+                if(effectiveDuration<=0L && m.length>0L)effectiveDuration=m.length
                 patchNames(m.title,m.artist)
                 if(!t.locked)result=result.copy(album=t.album.ifBlank{m.album},year=t.year.ifBlank{m.year},
                     author=t.author.ifBlank{m.composer},number=t.number.ifBlank{m.trackNo})
+            }
+        }
+        if(wantsText && result.lyrics.isBlank())fetch("歌词"){
+            val trace=mutableListOf<String>()
+            val (best,hits)=bestAutoLyrics(app,matchedTitle,matchedArtist,effectiveDuration,title,artist,plan.expanded,trace,seen)
+            if(best!=null){
+                result=result.copy(lyrics=best.words)
+                patchNames(best.song,best.artist)
+            }else if(problem.isEmpty()){
+                problem=(if(hits.isEmpty())"未找到歌词" else "有候选，歌手、版本或时长需核对")+" · "+trace.distinct().joinToString("，")
             }
         }
     }

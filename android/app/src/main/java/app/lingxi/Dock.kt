@@ -31,7 +31,7 @@ internal val currentInk=Brush.linearGradient(listOf(Color(0xff4ac4e4),Color(0xff
             withFrameNanos{now->
                 if(Monitor.visible && now-prev>=(if(ui.page=="equalizer" && !Diagnostics.pressured)16000000L else 32000000L)){
                     if(generation!=Monitor.generation){meter.clear();generation=Monitor.generation}
-                    val feature=if(on && ui.p.isPlaying)Monitor.at(ui.p.currentPosition-ui.sync) else null
+                    val feature=if(on && ui.p.isPlaying)Monitor.live(ui.p.currentPosition-ui.sync) else null
                     meter.step(feature,(now-prev)/1e9f)
                     prev=now
                 }

@@ -37,6 +37,28 @@ fun PageMark.locate(keys:List<String>):Int{
     val i=if(anchor==null)-1 else keys.indexOf(anchor)
     return if(i>=0 && !(index>=6 && i<2 && keys.size>index))i else index.coerceIn(0,keys.lastIndex.coerceAtLeast(0))
 }
+internal fun encodePageMarks(marks:Map<String,PageMark>):String{
+    fun esc(s:String)=java.net.URLEncoder.encode(s,"UTF-8")
+    return marks.entries.filter{(k,_)->k.startsWith("list:") || k.startsWith("directories:") || k=="home"}
+        .takeLast(48)
+        .joinToString("\n"){(k,v)->
+            "${v.index}\t${v.offset}\t${esc(k)}\t${v.anchor?.let(::esc).orEmpty()}"
+        }
+}
+internal fun decodePageMarks(raw:String):Map<String,PageMark>{
+    if(raw.isBlank())return emptyMap()
+    val out=LinkedHashMap<String,PageMark>()
+    for(line in raw.lineSequence()){
+        val parts=line.split('\t')
+        if(parts.size<3)continue
+        val idx=parts[0].toIntOrNull()?.coerceAtLeast(0)?:continue
+        val off=parts[1].toIntOrNull()?.coerceAtLeast(0)?:continue
+        val key=runCatching{java.net.URLDecoder.decode(parts[2],"UTF-8")}.getOrNull()?.takeIf{it.isNotEmpty()}?:continue
+        val anchor=parts.getOrNull(3)?.takeIf{it.isNotEmpty()}?.let{runCatching{java.net.URLDecoder.decode(it,"UTF-8")}.getOrNull()}
+        out[key]=PageMark(idx,off,anchor)
+    }
+    return out
+}
 fun occurrenceKeys(ids:List<String>):List<String>{
     val counts=mutableMapOf<String,Int>()
     return ids.map{id->val n=counts.getOrDefault(id,0);counts[id]=n+1;id+"#"+n}
@@ -52,14 +74,23 @@ internal fun shuffledTracks(rows:List<Track>,seed:Long):List<Track>{
     }
     return rows.map{rank(it.id) to it}.sortedWith(compareBy<Pair<Long,Track>>{it.first}.thenBy{it.second.id}).map{it.second}
 }
-class PageMemory(prefs:android.content.SharedPreferences?=null){
+class PageMemory(private val prefs:android.content.SharedPreferences?=null){
     val marks=object:LinkedHashMap<String,PageMark>(40,.75f,true){
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,PageMark>?)=size>64
+    }.apply{
+        prefs?.getString("page.marks","")?.let{putAll(decodePageMarks(it))}
     }
     val offsets=mutableMapOf<String,Int>()
     var sort by mutableIntStateOf((prefs?.getInt("library.sort",0)?:0).coerceIn(0,7))
     var reverse by mutableStateOf(prefs?.getBoolean("library.reverse",false)?:false)
     var shuffleSeed by mutableLongStateOf(prefs?.getLong("library.seed",0L)?:0L)
+    fun rememberMark(name:String,mark:PageMark){
+        if(marks[name]==mark)return
+        marks[name]=mark
+        if(name.startsWith("list:") || name.startsWith("directories:") || name=="home"){
+            prefs?.edit()?.putString("page.marks",encodePageMarks(marks))?.apply()
+        }
+    }
     fun cycleOrder(prefs:android.content.SharedPreferences){
         when{
             shuffleSeed!=0L->setOrder(prefs,sort,false,0L)
@@ -90,14 +121,14 @@ class PageMemory(prefs:android.content.SharedPreferences?=null){
     LaunchedEffect(name,state){
         snapshotFlow{if(state.isScrollInProgress)null else state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==state.firstVisibleItemIndex}?.let{
             PageMark(it.index,state.firstVisibleItemScrollOffset,it.key as? String)
-        }}.collect{if(it!=null)pages.marks[name]=it}
+        }}.collect{if(it!=null)pages.rememberMark(name,it)}
     }
     DisposableEffect(name,state){
         onDispose{
             val index=state.firstVisibleItemIndex
             val anchor=state.layoutInfo.visibleItemsInfo.firstOrNull{it.index==index}?.key as? String
             if(anchor!=null || rows.isNotEmpty() && state.layoutInfo.totalItemsCount>0)
-                pages.marks[name]=PageMark(index,state.firstVisibleItemScrollOffset,anchor?:rows.getOrNull(index))
+                pages.rememberMark(name,PageMark(index,state.firstVisibleItemScrollOffset,anchor?:rows.getOrNull(index)))
         }
     }
     return state

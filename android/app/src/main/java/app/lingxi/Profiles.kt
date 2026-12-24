@@ -3,7 +3,7 @@ package app.lingxi
 internal val eqHz=listOf(31,62,125,250,500,1000,2000,4000,8000,16000)
 internal data class Listening(val name:String,val hint:String,val gain:List<Int>)
 internal val profiles=listOf(
-    Listening("均衡","第一次使用可以从这里开始，保留原有音色。",List(10){0}),
+    Listening("均衡","",List(10){0}),
     Listening("清晰人声","歌声被伴奏盖住时，收一点低频，让字音更清楚。",listOf(-2,-1,-1,-1,0,1,2,2,1,0)),
     Listening("温暖低音","鼓点偏薄时，增加低频厚度，减少刺耳的高音。",listOf(2,3,3,1,0,0,0,-1,-1,0)),
     Listening("夜间轻听","适合小音量，轻抬两端并压低突发的大音量。",listOf(1,2,1,0,0,1,0,-1,1,1)),

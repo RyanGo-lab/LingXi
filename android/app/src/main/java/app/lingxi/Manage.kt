@@ -1,6 +1,10 @@
 package app.lingxi
 
+import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.animation.animateContentSize
 import android.os.*
@@ -98,6 +102,9 @@ import android.media.AudioManager
  val check=if(g=="待核对")progress.review else emptyList()
  val reviews=remember(check){check.toSet()}
  val dir=if(g=="文件夹")ui.libraryFolder else null
+ LaunchedEffect(g,ui.libraryFolder,ui.chosen){
+    ui.prefs.edit().putString("library.group",g).putString("library.folder",ui.libraryFolder).putString("library.chosen",ui.chosen).apply()
+ }
  val folders=g=="文件夹" && dir==null
  val pane=listOf(g,dir?:"/",if(g=="歌单")ui.chosen else "",ui.search.trim(),sort,reverse,seed).joinToString("\u0001")
  val all=ui.all
@@ -133,6 +140,10 @@ import android.media.AudioManager
  }
  val frame=result.value
  val songs=frame?.songs.orEmpty()
+ val groups=frame?.folders.orEmpty()
+ val listKey=if(folders)"directories:"+term else "list:"+pane
+ val listKeys=if(folders)groups.map{it.path} else frame?.keys.orEmpty()
+ val listState=if(frame!=null && listKeys.isNotEmpty())ui.pageList(listKey,listKeys) else null
  Column(Modifier.padding(horizontal=15.dp)){
     Heading(if(dir!=null)dir.substringAfterLast('/').ifEmpty{"未提供目录"} else "曲库",ui){
         if(!folders)Btn(if(selecting)I.Close else I.Checklist,"批量选择"){selecting=!selecting;if(!selecting)checked=emptySet()}
@@ -147,12 +158,11 @@ import android.media.AudioManager
         if(selected!=null)Btn(I.Edit,"编辑歌单"){ui.sheet="playlist"}
     }
     if(folders){
-        val groups=frame?.folders.orEmpty()
         if(frame==null)TideProgress(Modifier.fillMaxWidth().padding(top=14.dp))
         else{
             Label("${groups.size} 个文件夹    ·    ${songs.size} 首",14,Mist,false,Modifier.padding(vertical=14.dp))
             if(groups.isEmpty())Text("暂无匹配的文件夹",color=Mist)
-            LazyColumn(Modifier.fillMaxSize(),state=ui.pageList("directories:"+term,groups.map{it.path}),
+            if(listState!=null)LazyColumn(Modifier.fillMaxSize(),state=listState,
                 verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=14.dp)){
                 items(groups,key={it.path}){f->
                     Row(Modifier.fillMaxWidth().glass(19).clickable{ui.libraryFolder=f.path}
@@ -208,7 +218,7 @@ import android.media.AudioManager
         TideProgress()
     }else if(songs.isEmpty()){
         Text(if(all.isEmpty())"从「设置 → 导入音乐」添加本地音乐" else "暂无匹配曲目",color=Mist,modifier=Modifier.padding(vertical=24.dp))
-    }else LazyColumn(Modifier.fillMaxSize(),state=ui.pageList("list:"+pane,frame.keys)){
+    }else if(listState!=null)LazyColumn(Modifier.fillMaxSize(),state=listState){
         songItems(frame){i,t->
             fun select(){checked=if(t.id in checked)checked-t.id else checked+t.id}
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -246,6 +256,84 @@ import android.media.AudioManager
         }catch(e:Exception){Transport.error.value="导出失败，请检查空间、授权及文件格式"}finally{tmp.delete()}
     }
  }
+ var pendingOverwrite by remember{mutableStateOf<Pair<Track,File>?>(null)}
+ fun commitOverwrite(track:Track,tmp:File,destUri:Uri){
+    app.scope.launch(Dispatchers.IO){
+        try{
+            app.contentResolver.openOutputStream(destUri,"wt")!!.use{out->tmp.inputStream().buffered().use{it.copyTo(out)}}
+            val updatedSize=tmp.length()
+            val current=db.find(track.id)
+            if(current!=null && updatedSize>0L)db.save(current.copy(size=updatedSize,changed=System.currentTimeMillis()/1000L))
+            withContext(Dispatchers.Main){
+                android.widget.Toast.makeText(app,"已无损覆盖原文件，其他播放器可直接读取",android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }catch(e:Exception){
+            Transport.error.value="写入原文件失败，请检查存储权限与剩余空间"
+        }finally{tmp.delete()}
+    }
+ }
+ val writeConsent=rememberLauncherForActivityResult(StartIntentSenderForResult()){res->
+    val job=pendingOverwrite
+    pendingOverwrite=null
+    if(job==null)return@rememberLauncherForActivityResult
+    val (track,tmp)=job
+    if(res.resultCode==Activity.RESULT_OK){
+        val targetUri=if(Build.VERSION.SDK_INT>=31 && track.uri().authority=="com.android.externalstorage.documents")
+            runCatching{MediaStore.getMediaUri(app,track.uri())}.getOrNull()?:track.uri() else track.uri()
+        commitOverwrite(track,tmp,targetUri)
+    }else{
+        tmp.delete()
+        Transport.error.value="已取消覆盖原文件"
+    }
+ }
+ fun overwriteOriginal(track:Track){
+    app.scope.launch(Dispatchers.IO){
+        val ext=if(track.file.endsWith(".mp3",true))".mp3" else ".flac"
+        val tmp=File.createTempFile("lingxi-ow-",ext,app.cacheDir)
+        var keepTmp=false
+        try{
+            val edits=mapOf("TITLE" to track.title,"ARTIST" to track.artist,"ALBUM" to track.album,"DATE" to track.year,"TRACKNUMBER" to track.number,"COMPOSER" to track.author,"LYRICS" to track.lyrics).filterValues{it.isNotBlank()}
+            require(app.cacheDir.usableSpace>track.size+16L*1024*1024)
+            val pic=if(track.cover.isEmpty())null else File(track.cover+"1000.jpg").takeIf{it.exists()}?.readBytes()
+            app.contentResolver.openInputStream(track.uri())!!.buffered().use{input->
+                writeTagsChecked(track.file,input,tmp,edits,pic)
+            }
+            try{
+                app.contentResolver.openOutputStream(track.uri(),"wt")!!.use{out->tmp.inputStream().buffered().use{it.copyTo(out)}}
+                val updatedSize=tmp.length()
+                val current=db.find(track.id)
+                if(current!=null && updatedSize>0L)db.save(current.copy(size=updatedSize,changed=System.currentTimeMillis()/1000L))
+                withContext(Dispatchers.Main){
+                    android.widget.Toast.makeText(app,"已无损覆盖原文件，其他播放器可直接读取",android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }catch(se:SecurityException){
+                val sender=when{
+                    Build.VERSION.SDK_INT>=30->{
+                        val mediaUri=when{
+                            track.uri().authority=="media"->track.uri()
+                            Build.VERSION.SDK_INT>=31->runCatching{MediaStore.getMediaUri(app,track.uri())}.getOrNull()
+                            else->null
+                        }
+                        mediaUri?.let{MediaStore.createWriteRequest(app.contentResolver,listOf(it)).intentSender}
+                    }
+                    Build.VERSION.SDK_INT>=29 && se is RecoverableSecurityException->se.userAction.actionIntent.intentSender
+                    else->null
+                }
+                if(sender!=null){
+                    keepTmp=true
+                    withContext(Dispatchers.Main){
+                        pendingOverwrite=track to tmp
+                        writeConsent.launch(IntentSenderRequest.Builder(sender).build())
+                    }
+                }else{
+                    Transport.error.value="原文件无写入权限，请在「导入音乐」授权所在文件夹后重试"
+                }
+            }
+        }catch(e:Exception){
+            Transport.error.value="覆盖原文件失败，请检查空间、授权及文件格式"
+        }finally{if(!keepTmp)tmp.delete()}
+    }
+ }
  val export=rememberLauncherForActivityResult(CreateDocument("text/plain")){uri->
     if(uri!=null){
         val text=ui.exportText
@@ -269,7 +357,7 @@ import android.media.AudioManager
  if(sheet=="timing" && t!=null){key(t.id){TimingSheet(ui,t)};return}
  fun close(){ui.sheet=""}
  val title=when(sheet){
-    "batchScrape"->"一键刮削";"lyricTools"->"歌词与译文";"inspect"->"资料诊断与刮削";"findLyrics"->"搜索歌词";"block"->"屏蔽所在文件夹？";"hidden"->"已屏蔽的文件夹";"stats"->"运行统计";"custom"->"自定义渐变";"lookup"->"在线补全";"more"->t?.title.orEmpty();"edit"->"曲目资料";"list"->"添加到歌单";"playlist"->"编辑歌单";"delete"->"从曲库移除？";"clearHistory"->"清空所有播放历史？";else->"聆汐"
+    "batchScrape"->"一键刮削";"overwrite"->"写入并覆盖原文件？";"lyricTools"->"歌词与译文";"inspect"->"资料诊断与刮削";"findLyrics"->"搜索歌词";"block"->"屏蔽所在文件夹？";"hidden"->"已屏蔽的文件夹";"stats"->"运行统计";"custom"->"自定义渐变";"lookup"->"在线补全";"more"->t?.title.orEmpty();"edit"->"曲目资料";"list"->"添加到歌单";"playlist"->"编辑歌单";"delete"->"从曲库移除？";"clearHistory"->"清空所有播放历史？";else->"聆汐"
  }
  androidx.compose.ui.window.Dialog(onDismissRequest={close()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
     val menu=sheet=="more"
@@ -283,6 +371,12 @@ import android.media.AudioManager
             Column(Modifier.verticalScroll(sheetScroll)){
                 when(sheet){
                     "batchScrape"->BatchSheet(ui)
+                    "overwrite"->if(t!=null){
+                        Text("将当前歌名、歌手、专辑、封面与歌词无损写回原文件（先校验音频帧 SHA-256 一致、不损音质再覆盖），其他播放器也可直接读取这些信息。",color=Mist,fontSize=13.sp,lineHeight=20.sp,modifier=Modifier.padding(vertical=10.dp))
+                        Option("确认覆盖原文件","不另存副本，直接写入原音频文件",I.Save){
+                            overwriteOriginal(t);close()
+                        }
+                    }
                     "lyricTools"->if(t!=null){
                         if(t.lyrics.isNotBlank())Option("整首校时","对准一句，整首跟随",I.Timer){ui.sheet="timing"}
                         val shift=t.offset
@@ -356,8 +450,9 @@ import android.media.AudioManager
                                         SongAction("选择封面",icon=I.Image){ui.importLyrics=false;pick.launch(arrayOf("image/*"))}
                                         SongAction("导入歌词",icon=I.Lyrics){ui.importLyrics=true;pick.launch(arrayOf("*/*"))}
                                         if(t.lyrics.isNotBlank())SongAction("导出 LRC"){ui.exportText=t.lyrics;export.launch(t.title+".lrc")}
+                                        if(supportsDirectTagWrite(t.file))SongAction("写入并覆盖原文件","保持原音质，直接覆盖保存名称、封面与歌词",I.Save){ui.sheet="overwrite"}
                                         if(t.file.endsWith(".flac",true))SongAction("另存带标签的 FLAC","写入非空资料、封面及歌词，保留原件"){tagged.launch(t.title+" - 聆汐.flac")}
-                                        if(t.lyrics.isBlank() || t.cover.isBlank())SongAction("重新读取本地资料","只补充缺少的资料",I.Refresh){app.repair(only=t.id);close()}
+                                        SongAction("重新读取本地资料",icon=I.Refresh){app.resetTrackToLocal(t.id);close()}
                                     }
                                     else->{
                                         SongAction("播放器设置",icon=I.Tune){ui.navigate("settings")}
