@@ -59,11 +59,21 @@ import androidx.compose.ui.draw.clip
     val showing=if(target>=0)(duration*target).toLong() else at
     val pos=(showing.toFloat()/max(1L,duration)).coerceIn(0f,1f)
     val pulse by animateFloatAsState(if(playing)1f else 0f,tween(300),label="playing")
-    BoxWithConstraints(Modifier.padding(horizontal=14.dp).fillMaxWidth().glass(22)
-        .background(Brush.horizontalGradient(listOf(Lagoon.copy(.09f),White.copy(.12f),Iris.copy(.072f))))){
+    val night=Appearance.night
+    val surface=Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart=23.dp,topEnd=23.dp))
+        .background(Brush.verticalGradient(if(night)listOf(Color(0xd0153752),Color(0xa6091e39))
+            else listOf(Color(0xb2b6dbe8),Color(0x90a4cada))))
+        .background(Brush.horizontalGradient(listOf(Lagoon.copy(.095f),Color.Transparent,Iris.copy(.073f))))
+        .drawWithCache{
+            val sky=Brush.horizontalGradient(listOf(Color.Transparent,White.copy(if(night).36f else .52f),Blue.copy(.32f),Color.Transparent))
+            onDrawBehind{drawLine(sky,Offset.Zero,Offset(size.width,0f),2*density)}
+        }
+    BoxWithConstraints(surface){
+
         val compact=maxWidth<335.dp
-        val side=if(compact)42.dp else 46.dp
-        Row(Modifier.fillMaxWidth().padding(start=8.dp,end=4.dp,top=6.dp,bottom=17.dp),verticalAlignment=Alignment.CenterVertically){
+        val side=if(compact)42.dp else 48.dp
+        val inset=if(compact)12.dp else 18.dp
+        Row(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().padding(start=inset,end=inset-7.dp,top=10.dp,bottom=22.dp),verticalAlignment=Alignment.CenterVertically){
             Row(Modifier.weight(1f).clickable{ui.navigate("play")},verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.size(side).graphicsLayer{
                     ui.meter.stamp
@@ -73,7 +83,7 @@ import androidx.compose.ui.draw.clip
                     scaleY=scaleX
                     translationY=-density*(.55f*kick+.17f*lift)
                     rotationZ=-.45f*kick
-                }.clip(RoundedCornerShape(14.dp))){
+                }.clip(RoundedCornerShape(11.dp))){
                     androidx.compose.animation.Crossfade(song,animationSpec=tween(300),label="cover"){Cover(it,Modifier.fillMaxSize())}
                 }
                 Column(Modifier.weight(1f).padding(horizontal=9.dp)){
@@ -82,30 +92,34 @@ import androidx.compose.ui.draw.clip
                     else Label(song.artist.ifBlank{song.album.ifBlank{"未知歌手"}},12,Mist,false,Modifier.basicMarquee())
                 }
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable{ui.toggle()},contentAlignment=Alignment.Center){
-                Canvas(Modifier.size(36.dp)){
-                    ui.meter.stamp
-                    val r=size.width*(.45f+.045f*ui.meter.impact*pulse)
-                    drawCircle(currentInk,r)
-                    drawCircle(White.copy(.45f),r,style=Stroke(density))
+                val hit=if(compact)44.dp else 48.dp
+                Box(Modifier.size(hit).clip(CircleShape).clickable(onClickLabel=if(playing)"暂停" else "播放"){ui.toggle()},contentAlignment=Alignment.Center){
+                    Canvas(Modifier.size(40.dp)){
+                        ui.meter.stamp
+                        val energy=ui.meter.impact.coerceIn(0f,1f)*pulse
+                        val r=size.width*(.455f+.032f*energy)
+                        val tint=if(night)Color(0xffa9f3ff) else Color(0xff1b547f)
+                        drawCircle(Brush.linearGradient(if(night)listOf(Color(0xffc2fcff),Color(0xff68dbff),Color(0xff9baeff))
+                            else listOf(Color(0xff386dc3),Color(0xff344b9e),Color(0xff503faa))),r)
+                        drawArc(tint.copy(.55f),209f,110f,false,center-Offset(r,r),Size(r*2,r*2),style=Stroke(.9f*density))
+                    }
+                    androidx.compose.animation.Crossfade(playing,animationSpec=tween(175),label="transport"){
+                        Icon(if(it)I.Pause else I.PlayArrow,if(it)"暂停" else "播放",Modifier.size(if(it)24.dp else 27.dp),tint=if(night)Depth else White)
+                    }
                 }
-                androidx.compose.animation.Crossfade(playing,animationSpec=tween(150),label="play pause"){
-                    Icon(if(it)I.Pause else I.PlayArrow,if(it)"暂停" else "播放",Modifier.size(22.dp),tint=White)
-                }
-            }
-            IconButton(onClick={ui.skip(true)},modifier=Modifier.size(if(compact)36.dp else 42.dp)){Icon(I.SkipNext,"下一首",tint=Ink)}
-            IconButton(onClick={ui.sheet="queue"},modifier=Modifier.size(if(compact)36.dp else 42.dp)){Icon(I.QueueMusic,"播放队列",tint=Ink)}
+                IconButton(onClick={ui.skip(true)},modifier=Modifier.size(hit)){Icon(I.SkipNext,"下一首",Modifier.size(25.dp),tint=Ink)}
+                IconButton(onClick={ui.sheet="queue"},modifier=Modifier.size(hit)){Icon(I.QueueMusic,"播放队列",Modifier.size(24.dp),tint=Ink)}
         }
         key(id){
-            PlaybackRail(pos,duration,Modifier.align(Alignment.BottomCenter).padding(horizontal=15.dp).fillMaxWidth().height(22.dp),false,
+            PlaybackRail(pos,duration,Modifier.align(Alignment.BottomCenter).widthIn(max=620.dp).padding(horizontal=inset-5.dp).fillMaxWidth().height(24.dp),false,
                 {target=it},{if(player.currentMediaItem?.mediaId==id){at=it
                     if(player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))player.seekTo(it)
-                    else player.seekTo(player.currentMediaItemIndex,it)}})
+                    else player.seekTo(player.currentMediaItemIndex,it)}},ui.meter)
         }
     }
 }
 
-@Composable fun PlaybackRail(position:Float,length:Long,mod:Modifier,dark:Boolean,preview:(Float)->Unit,seek:(Long)->Unit){
+@Composable fun PlaybackRail(position:Float,length:Long,mod:Modifier,dark:Boolean,preview:(Float)->Unit,seek:(Long)->Unit,meter:SoundMeter?=null){
     val send by rememberUpdatedState(seek)
     val show by rememberUpdatedState(preview)
     var held by remember{mutableStateOf(false)}
@@ -139,6 +153,24 @@ import androidx.compose.ui.draw.clip
         val x=pad+(size.width-2*pad)*progress
         val thumb=Offset(x,center.y)
         val start=Offset(pad,center.y)
+        if(meter!=null){
+            meter.stamp
+            val tint=if(Appearance.night)Color(0xff74eaff) else Color(0xff157fac)
+            val ink=Brush.horizontalGradient(listOf(tint,Blue,if(Appearance.night)Color(0xffafa8ff) else Iris))
+            val stroke=(1.8f+lift)*density
+            drawLine(Mist.copy(.27f),start,Offset(size.width-pad,center.y),stroke,StrokeCap.Round)
+            drawLine(ink,start,thumb,stroke,StrokeCap.Round)
+            // A short live spectrum just behind the playhead. The rest stays a seek track.
+            for(j in meter.bands.indices){
+                val px=x-(j+2.1f)*3.1f*density
+                if(px<pad)break
+                val h=(meter.bands[j]*(1f-j*.07f)*6f+meter.impact*1.35f)*density
+                if(h>stroke*.4f)drawLine(ink,Offset(px,center.y-h),Offset(px,center.y+h),1.65f*density,StrokeCap.Round)
+            }
+            val r=(3.3f+lift*2.3f)*density
+            drawCircle(if(Appearance.night)White else Blue,r,thumb)
+            return@Canvas
+        }
         val thickness=(2.35f+lift*1.3f)*density
         drawLine(if(dark)Dusk.copy(.32f) else Mist.copy(.18f),start,Offset(size.width-pad,center.y),thickness,StrokeCap.Round)
         drawLine(Brush.horizontalGradient(listOf(if(dark)Foam else Lagoon,Color(0xff648bf0),Iris)),start,thumb,thickness,StrokeCap.Round)

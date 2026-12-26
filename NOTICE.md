@@ -1,20 +1,25 @@
-# 聆汐的素材与数据来源
+# 来源与许可说明（NOTICE）
 
-## 界面、图像与字体
+## 开源组件
 
-- 水母和幼鲸来自项目原始美术。流光海马和海豚参考同一组玻璃材质，使用图像生成工具制作。造型的变形、分区着色与光照由程序实时计算。
-- 字体使用 [霞鹜文楷 Lite](https://github.com/lxgw/LxgwWenKai-Lite)，见 [SIL Open Font License 1.1](LICENSE-WENKAI-OFL.txt)。
-- 展示图取自 Android 界面模拟渲染和本项目的 OpenGL ES 离屏绘制。演示曲库采用示例名称和图形封面。测试目录下的合成音频与封面用于验证标签和文件读取，不打入安装包。
+- **LXGW WenKai Lite Regular**（歌词字体）：遵循 [SIL Open Font License 1.1](https://github.com/lxgw/LxgwWenKai-Lite)，全文见 `LICENSE-WENKAI-OFL.txt`，APK 内随附 `res/raw/wenkai_license.txt`。
+- **AndroidX / Compose / Media3 / Room / Window / OkHttp / Kotlin Coroutines / Material Icons**：主要组件遵循 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)，全文见 `LICENSE-APACHE-2.0.txt`。
+- **Google ML Kit Translate `17.0.3`**：用于设备端外语歌词翻译，受 [ML Kit 使用条款](https://developers.google.com/ml-kit/terms) 与 [翻译归属要求](https://cloud.google.com/translate/attribution) 约束。应用以本地模型处理文本，首次下载语言模型需联网。
+- **JUnit `4.13.2`**（仅测试）：遵循 [EPL 1.0](https://www.eclipse.org/legal/epl-v10.html)。
 
-## 组件
+## 可选在线资料服务
 
-构建使用 Gradle、Kotlin、Android Gradle Plugin 和 KSP。应用使用 AndroidX、Jetpack Compose、Media3、Room、OkHttp 和 Kotlin 协程等组件，版本见 [构建脚本](android/app/build.gradle)。仓库保留 [Apache License 2.0](LICENSE-APACHE-2.0.txt) 文本。翻译功能使用 [Google ML Kit](https://developers.google.com/ml-kit/terms)，按其条款使用。第三方许可证仅适用于对应组件。项目源码和美术尚未另行声明统一的再分发许可。
+仅在用户主动发起搜索、查同步轴或开始一键刮削时按需请求，**不会上传原始音频文件**：
 
-## 网络与曲库
+- 默认来源：[LrcAPI 公开接口](https://github.com/HisAtri/LrcApi/blob/main/README.md) 与 [LRCLIB](https://lrclib.net/docs)（无需注册或填写邮箱）。
+- 手动选用来源：[VocaDB](https://vocadb.net/)（适合合成歌声曲目）、[MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/FAQ) 与 [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API)（MusicBrainz 仅在手动请求时将用户填写的联系邮箱放入 `User-Agent`）。
 
-播放本地文件可离线进行。启用在线补全、手动检索或下载翻译模型时需要网络。检索会用到歌名、歌手、专辑等信息，图片可能由返回的图片主机提供。资料检索不会上传音频文件。
+第三方服务可能限流或变更，获取到的歌词、封面与元数据权利归原权利人所有。
 
-- [LrcAPI](https://github.com/HisAtri/LrcApi) 与 [LRCLIB](https://lrclib.net/docs) 提供歌词或资料检索。
-- 备用来源包括 [MusicBrainz](https://musicbrainz.org/) 和 [Cover Art Archive](https://coverartarchive.org/)。使用 MusicBrainz 选项时，填写的联系邮箱可作为请求标识发送给该服务。
-- 外部服务有各自的可用范围、限流和使用条款。封面、歌词及曲目信息的权利归各自权利人。请仅处理有权使用的文件。
+## 美术与演示资源
 
+- `art/` 中的伙伴透明插画、`motion/` 着色器与参数文件以及 `docs/gallery/` 展示图均为本项目配套素材。
+- `docs/gallery/` 中的演示界面使用原创示例曲目，不包含私人曲库或通知内容。
+- 单元测试资源中的音频片段为合成测试音与自写文本，不随应用预置到正式曲库中。
+
+- 1.2.0 的浅海、深海、玻璃水纹与备用风景图由生成式图像工具为本项目制作。界面预览使用示例资料和离屏渲染的伙伴。

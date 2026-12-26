@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 
 // The atmosphere spans the entire window, independent of system and playback controls.
 @Composable fun Water(ui:Ui){
+ OceanBackdrop(ui)
+ if(!Appearance.night || ui.scene==Scene.LIFE || !ui.ambient)return
  val haze=remember(ui){derivedStateOf{ui.frame/50_000_000L}}
  Canvas(Modifier.fillMaxSize().layout{child,c->
     val w=c.maxWidth;val h=c.maxHeight
@@ -92,10 +94,54 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable fun TrackStamp(t:Track){
  val badge=t.badge()
  if(badge.isBlank())return
- val accent=if(badge.startsWith("Hi-Res"))Color(0xfff6dbb1) else Color(0xffb6eaff)
+ val accent=if(!Appearance.night)Color(0xff225d85) else if(badge.startsWith("Hi-Res"))Color(0xfff6dbb1) else Color(0xffb6eaff)
  val detail=listOfNotNull(t.bits.toIntOrNull()?.takeIf{it>0}?.let{"$it bit"},t.sampleRate.toIntOrNull()?.takeIf{it>0}?.let{(it/1000f).toString().removeSuffix(".0")+" kHz"}).joinToString(" · ")
  Row(Modifier.padding(top=4.dp),verticalAlignment=Alignment.CenterVertically){
     Text(badge,Modifier.basicMarquee().clip(RoundedCornerShape(5.dp)).background(accent.copy(.09f)).border(.7.dp,accent.copy(.53f),RoundedCornerShape(5.dp)).padding(horizontal=5.dp,vertical=1.dp),fontSize=10.sp,color=accent,fontWeight=FontWeight.SemiBold,maxLines=1)
-    if(detail.isNotBlank())Text(detail,Modifier.padding(start=6.dp),fontSize=10.sp,color=Snow.copy(.75f),maxLines=1,overflow=TextOverflow.Ellipsis)
+    if(detail.isNotBlank())Text(detail,Modifier.padding(start=6.dp),fontSize=10.sp,color=playerInk.copy(.75f),maxLines=1,overflow=TextOverflow.Ellipsis)
+ }
+}
+
+// The photograph stays mounted at window size. Only the reading veil changes.
+@Composable internal fun OceanBackdrop(ui:Ui){
+ val dark=Appearance.night
+ if(Appearance.original){
+    MorningMist(Modifier.fillMaxSize())
+    return
+ }
+ val player=ui.page=="play"
+ val life=player && ui.scene==Scene.LIFE
+ val lyrics=player && ui.scene==Scene.WORDS
+ val settings=ui.page=="settings"
+ val partner=ui.page=="partner"
+ val fog=if(dark)Color(0xff091b34) else Color(0xffbad8e8)
+ val middle=if(dark)Color(0xff102948) else Color(0xffc0dce9)
+ val veil by animateFloatAsState(if(life && ui.zen)0f else 1f,tween(440),label="submerge")
+ BoxWithConstraints(Modifier.fillMaxSize()){
+    val wide=maxWidth>maxHeight*.81f
+    val id=if(wide){if(dark)R.drawable.moonlit else R.drawable.morning}
+        else if(dark)R.drawable.trench else R.drawable.shoal
+    Image(androidx.compose.ui.res.painterResource(id),null,Modifier.fillMaxSize(),
+        contentScale=ContentScale.FillBounds)
+    val upper=when{!dark && settings->.63f;life->.51f;settings->.42f;else->.59f}
+    val center=when{life->.04f;lyrics->.91f;player->.43f;else->.68f}
+    val floor=when{!dark && player->.88f;life->.06f;lyrics->.74f;player->.47f;else->.46f}
+    val gradient=remember(dark,upper,center,floor,settings,partner,player){
+        Brush.verticalGradient(0f to fog.copy(upper),.105f to fog.copy(if(settings).31f else upper*.87f),
+            .30f to middle.copy(if(partner).17f else center),
+            .43f to middle.copy(if(partner).30f else center),
+            .64f to middle.copy(if(partner).68f else center*.94f),
+            .78f to fog.copy(if(!dark && player).76f else (floor+center)*.5f),
+            .90f to fog.copy(floor),1f to fog.copy(if(!dark && player).96f else if(player).56f else .63f))
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer{alpha=veil}.background(gradient))
+    if(player && !dark){
+        Box(Modifier.fillMaxSize().graphicsLayer{alpha=veil}.background(Brush.verticalGradient(
+            0f to Color.Transparent,.45f to Color.Transparent,.86f to Color(0x65a9cfdf),1f to Color(0xb2a0c3d9))))
+    }
+    if(!player){
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0f to fog.copy(.15f),.46f to fog.copy(.21f),1f to Color.Transparent)))
+    }
  }
 }

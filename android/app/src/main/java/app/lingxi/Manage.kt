@@ -44,12 +44,12 @@ import java.io.File
 import android.media.AudioManager
 
 @Composable fun Option(title:String,sub:String="",icon:ImageVector=I.ChevronRight,action:()->Unit){
- Row(Modifier.fillMaxWidth().padding(vertical=4.dp).glass(19).clickable{action()}.padding(15.dp),verticalAlignment=Alignment.CenterVertically){
+ Row(Modifier.fillMaxWidth().clickable{action()}.padding(horizontal=4.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){
         Label(title,15,Ink,true)
         if(sub.isNotEmpty())Text(sub,color=Mist,fontSize=13.sp)
     }
-    Box(Modifier.size(35.dp).clip(CircleShape).background(Blue.copy(.08f)),contentAlignment=Alignment.Center){Icon(icon,title,tint=Blue,modifier=Modifier.size(19.dp))}
+    Box(Modifier.size(35.dp),contentAlignment=Alignment.Center){Icon(icon,title,tint=Blue,modifier=Modifier.size(19.dp))}
  }
 }
 @Composable fun Add(ui:Ui){
@@ -210,6 +210,9 @@ import android.media.AudioManager
                 Btn(I.QueueMusic,"加入队列"){p.addMediaItems(subset.map{it.item()});selecting=false;checked=emptySet()}
                 Btn(I.PlaylistAdd,"批量加入歌单"){ui.target=null;ui.batch=subset.map{it.id};ui.sheet="list"}
                 Btn(I.Favorite,"批量收藏"){ui.app.scope.launch{subset.filterNot{it.favorite}.forEach{ui.app.db.like(it.id)}}}
+                if(subset.any{supportsDirectTagWrite(it.file)})Btn(I.Save,"写入所选原文件"){
+                    ui.batch=subset.filter{supportsDirectTagWrite(it.file)}.map{it.id};ui.sheet="batchWrite"
+                }
                 Btn(I.FileDownload,"导出所选"){ui.batch=subset.map{it.id};ui.sheet="batchExport"}
             }
         }
@@ -217,7 +220,7 @@ import android.media.AudioManager
     if(frame==null){
         TideProgress()
     }else if(songs.isEmpty()){
-        Text(if(all.isEmpty())"从「设置 → 导入音乐」添加本地音乐" else "暂无匹配曲目",color=Mist,modifier=Modifier.padding(vertical=24.dp))
+        Text(if(all.isEmpty())"从「设置 → 曲库管理 → 导入音乐」添加本地音乐" else "暂无匹配曲目",color=Mist,modifier=Modifier.padding(vertical=24.dp))
     }else if(listState!=null)LazyColumn(Modifier.fillMaxSize(),state=listState){
         songItems(frame){i,t->
             fun select(){checked=if(t.id in checked)checked-t.id else checked+t.id}
@@ -256,84 +259,7 @@ import android.media.AudioManager
         }catch(e:Exception){Transport.error.value="导出失败，请检查空间、授权及文件格式"}finally{tmp.delete()}
     }
  }
- var pendingOverwrite by remember{mutableStateOf<Pair<Track,File>?>(null)}
- fun commitOverwrite(track:Track,tmp:File,destUri:Uri){
-    app.scope.launch(Dispatchers.IO){
-        try{
-            app.contentResolver.openOutputStream(destUri,"wt")!!.use{out->tmp.inputStream().buffered().use{it.copyTo(out)}}
-            val updatedSize=tmp.length()
-            val current=db.find(track.id)
-            if(current!=null && updatedSize>0L)db.save(current.copy(size=updatedSize,changed=System.currentTimeMillis()/1000L))
-            withContext(Dispatchers.Main){
-                android.widget.Toast.makeText(app,"已无损覆盖原文件，其他播放器可直接读取",android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }catch(e:Exception){
-            Transport.error.value="写入原文件失败，请检查存储权限与剩余空间"
-        }finally{tmp.delete()}
-    }
- }
- val writeConsent=rememberLauncherForActivityResult(StartIntentSenderForResult()){res->
-    val job=pendingOverwrite
-    pendingOverwrite=null
-    if(job==null)return@rememberLauncherForActivityResult
-    val (track,tmp)=job
-    if(res.resultCode==Activity.RESULT_OK){
-        val targetUri=if(Build.VERSION.SDK_INT>=31 && track.uri().authority=="com.android.externalstorage.documents")
-            runCatching{MediaStore.getMediaUri(app,track.uri())}.getOrNull()?:track.uri() else track.uri()
-        commitOverwrite(track,tmp,targetUri)
-    }else{
-        tmp.delete()
-        Transport.error.value="已取消覆盖原文件"
-    }
- }
- fun overwriteOriginal(track:Track){
-    app.scope.launch(Dispatchers.IO){
-        val ext=if(track.file.endsWith(".mp3",true))".mp3" else ".flac"
-        val tmp=File.createTempFile("lingxi-ow-",ext,app.cacheDir)
-        var keepTmp=false
-        try{
-            val edits=mapOf("TITLE" to track.title,"ARTIST" to track.artist,"ALBUM" to track.album,"DATE" to track.year,"TRACKNUMBER" to track.number,"COMPOSER" to track.author,"LYRICS" to track.lyrics).filterValues{it.isNotBlank()}
-            require(app.cacheDir.usableSpace>track.size+16L*1024*1024)
-            val pic=if(track.cover.isEmpty())null else File(track.cover+"1000.jpg").takeIf{it.exists()}?.readBytes()
-            app.contentResolver.openInputStream(track.uri())!!.buffered().use{input->
-                writeTagsChecked(track.file,input,tmp,edits,pic)
-            }
-            try{
-                app.contentResolver.openOutputStream(track.uri(),"wt")!!.use{out->tmp.inputStream().buffered().use{it.copyTo(out)}}
-                val updatedSize=tmp.length()
-                val current=db.find(track.id)
-                if(current!=null && updatedSize>0L)db.save(current.copy(size=updatedSize,changed=System.currentTimeMillis()/1000L))
-                withContext(Dispatchers.Main){
-                    android.widget.Toast.makeText(app,"已无损覆盖原文件，其他播放器可直接读取",android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }catch(se:SecurityException){
-                val sender=when{
-                    Build.VERSION.SDK_INT>=30->{
-                        val mediaUri=when{
-                            track.uri().authority=="media"->track.uri()
-                            Build.VERSION.SDK_INT>=31->runCatching{MediaStore.getMediaUri(app,track.uri())}.getOrNull()
-                            else->null
-                        }
-                        mediaUri?.let{MediaStore.createWriteRequest(app.contentResolver,listOf(it)).intentSender}
-                    }
-                    Build.VERSION.SDK_INT>=29 && se is RecoverableSecurityException->se.userAction.actionIntent.intentSender
-                    else->null
-                }
-                if(sender!=null){
-                    keepTmp=true
-                    withContext(Dispatchers.Main){
-                        pendingOverwrite=track to tmp
-                        writeConsent.launch(IntentSenderRequest.Builder(sender).build())
-                    }
-                }else{
-                    Transport.error.value="原文件无写入权限，请在「导入音乐」授权所在文件夹后重试"
-                }
-            }
-        }catch(e:Exception){
-            Transport.error.value="覆盖原文件失败，请检查空间、授权及文件格式"
-        }finally{if(!keepTmp)tmp.delete()}
-    }
- }
+ val overwrite=rememberWriteQueue(ui)
  val export=rememberLauncherForActivityResult(CreateDocument("text/plain")){uri->
     if(uri!=null){
         val text=ui.exportText
@@ -352,18 +278,18 @@ import android.media.AudioManager
         }.onFailure{Transport.error.value="无法读取文件"}
     }
  }
- LaunchedEffect(sheet){if(sheet!="list" && sheet!="batchExport")ui.batch=emptyList()}
+ LaunchedEffect(sheet){if(sheet!="list" && sheet!="batchExport" && sheet!="batchWrite")ui.batch=emptyList()}
  if(sheet=="" || sheet=="queue")return
  if(sheet=="timing" && t!=null){key(t.id){TimingSheet(ui,t)};return}
  fun close(){ui.sheet=""}
  val title=when(sheet){
-    "batchScrape"->"一键刮削";"overwrite"->"写入并覆盖原文件？";"lyricTools"->"歌词与译文";"inspect"->"资料诊断与刮削";"findLyrics"->"搜索歌词";"block"->"屏蔽所在文件夹？";"hidden"->"已屏蔽的文件夹";"stats"->"运行统计";"custom"->"自定义渐变";"lookup"->"在线补全";"more"->t?.title.orEmpty();"edit"->"曲目资料";"list"->"添加到歌单";"playlist"->"编辑歌单";"delete"->"从曲库移除？";"clearHistory"->"清空所有播放历史？";else->"聆汐"
+    "batchWrite"->"写入所选原文件？";"batchScrape"->"一键刮削";"overwrite"->"写入并覆盖原文件？";"lyricTools"->"歌词与译文";"inspect"->"资料诊断与刮削";"findLyrics"->"搜索歌词";"block"->"屏蔽所在文件夹？";"hidden"->"已屏蔽的文件夹";"stats"->"运行统计";"custom"->"自定义渐变";"lookup"->"在线补全";"more"->t?.title.orEmpty();"edit"->"曲目资料";"list"->"添加到歌单";"playlist"->"编辑歌单";"delete"->"从曲库移除？";"clearHistory"->"清空所有播放历史？";else->"聆汐"
  }
  androidx.compose.ui.window.Dialog(onDismissRequest={close()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
     val menu=sheet=="more"
     val fg=if(menu)White else Ink
     Surface(Modifier.widthIn(max=478.dp).fillMaxWidth(.94f).border(1.dp,White.copy(if(menu).22f else .8f),round),shape=round,color=Color.Transparent){
-        Column(Modifier.background(if(menu)Brush.linearGradient(listOf(Color(0xff23476a),Color(0xff122746),Color(0xff101b38))) else Brush.verticalGradient(listOf(Snow,Color(0xffdfebff)))).padding(horizontal=17.dp,vertical=12.dp).fillMaxWidth().heightIn(max=622.dp)){
+        Column(Modifier.background(if(menu)Brush.linearGradient(listOf(Color(0xff23476a),Color(0xff122746),Color(0xff101b38))) else Brush.verticalGradient(listOf(Snow,if(Appearance.night)Depth else Color(0xffdfebff)))).padding(horizontal=17.dp,vertical=12.dp).fillMaxWidth().heightIn(max=622.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){if(menu){Cover(t,Modifier.size(50.dp).clip(RoundedCornerShape(13.dp)));Spacer(Modifier.width(12.dp))}
                 Column(Modifier.weight(1f)){Text(title,color=fg,fontSize=18.sp,fontWeight=FontWeight.SemiBold,maxLines=3,overflow=TextOverflow.Ellipsis);if(menu){Label(t?.artist.orEmpty(),13,Dusk);Label(t?.badge().orEmpty(),11,Foam)}}
                 Btn(I.Close,"关闭",fg){close()}}
@@ -371,10 +297,20 @@ import android.media.AudioManager
             Column(Modifier.verticalScroll(sheetScroll)){
                 when(sheet){
                     "batchScrape"->BatchSheet(ui)
+                    "batchWrite"->{
+                        Text("将为 "+ui.batch.size+" 首 MP3 或 FLAC 写入非空资料、封面和歌词。其他格式跳过。逐首校验，取消授权会停止后续写入。",color=Mist)
+                        Option("确认写入原文件","如需授权，请选择歌曲所在文件夹",I.Save){
+                            overwrite(ui.batch,false);close()
+                        }
+                    }
                     "overwrite"->if(t!=null){
-                        Text("将当前歌名、歌手、专辑、封面与歌词无损写回原文件（先校验音频帧 SHA-256 一致、不损音质再覆盖），其他播放器也可直接读取这些信息。",color=Mist,fontSize=13.sp,lineHeight=20.sp,modifier=Modifier.padding(vertical=10.dp))
-                        Option("确认覆盖原文件","不另存副本，直接写入原音频文件",I.Save){
-                            overwriteOriginal(t);close()
+                        if(app.backup(t).isFile){
+                            Option("恢复写入前的文件","上次写入中断，已保留原始文件",I.Restore){
+                                overwrite(listOf(t.id),true);close()
+                            }
+                        }else{
+                            Text("写入非空资料、封面和歌词。写入前校验音频，写入后重新读取核对。系统要求授权时请选择原文件所在目录。",color=Mist,fontSize=14.sp)
+                            Option("确认写入原文件","支持 MP3 和 FLAC",I.Save){overwrite(listOf(t.id),false);close()}
                         }
                     }
                     "lyricTools"->if(t!=null){

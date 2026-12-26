@@ -45,38 +45,46 @@ fun Ui.palette(index:Int,cover:Boolean=false){
     BoxWithConstraints(Modifier.fillMaxSize()){
         val availableHeight=maxHeight
         val panels:@Composable ()->Unit={
-            Column(Modifier.fillMaxWidth().verticalScroll(ui.position("palettes"))){
-                Group{
-                    Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        listOf("水母",if(ui.dolphin)"海豚" else "幼鲸","流光海马").forEachIndexed{i,name->
-                            val selected=ui.pet==i
+            // Keep the tap target outside the fling and overscroll gesture chain.
+            var expanded by rememberSaveable{mutableStateOf(false)}
+            val foldedScroll=rememberScrollState()
+            val expandedScroll=rememberScrollState()
+            Column(Modifier.fillMaxSize()){
+                PartnerBlock{
+                    Row(Modifier.fillMaxWidth().padding(vertical=if(availableHeight<600.dp)0.dp else 5.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        listOf("水母","幼鲸","海豚","海马").forEachIndexed{index,name->
+                            val i=when(index){0->0;3->2;else->1}
+                            val selected=ui.pet==i && (i!=1 || ui.dolphin==(index==2))
                             val focus by animateFloatAsState(if(selected)1f else 0f,tween(290),label="partner focus")
-                            val cardShape=RoundedCornerShape(20.dp)
-                            Column(Modifier.weight(1f).clip(cardShape)
-                                .background(Brush.verticalGradient(listOf(White.copy(.22f+.67f*focus),Foam.copy(.07f+.52f*focus))))
-                                .border(.9.dp,Brush.linearGradient(listOf(White.copy(.95f),Blue.copy(.07f+.30f*focus))),cardShape)
-                                .combinedClickable(onClick={ui.selectPet(i)},
-                                    onLongClickLabel=if(ui.dolphin)"换回幼鲸" else "换成海豚",
-                                    onLongClick=if(i==1)({ui.selectPet(1,true)}) else null).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                PetImage(ui,i,Modifier.height(54.dp).fillMaxWidth().graphicsLayer{
+                            Column(Modifier.weight(1f).clickable{ui.selectPet(i,i==1 && ui.dolphin!=(index==2))}.padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                PetImage(ui,i,Modifier.height(if(availableHeight<470.dp)32.dp else 54.dp).fillMaxWidth().graphicsLayer{
                                     scaleX=.89f+.13f*focus;scaleY=scaleX;translationY=-2*density*focus
-                                })
+                                },index==2)
                                 Label(name,12,if(selected)Blue else Mist,selected)
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Mode(ui)
-                    Extras(ui)
+                    FoldHeader("互动与场景",I.GraphicEq,expanded){expanded=!expanded}
                 }
-                Spacer(Modifier.height(10.dp))
-                Group{
-                    CoastGallery(ui)
-                    Spacer(Modifier.height(12.dp))
-                    Rule()
-                    WaveGain(ui)
+                key(expanded){
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(if(expanded)expandedScroll else foldedScroll)){
+                        if(expanded){
+                            Column(Modifier.fillMaxWidth().padding(horizontal=9.dp)){
+                                Mode(ui)
+                                Spacer(Modifier.height(8.dp))
+                                Extras(ui)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        PartnerBlock{
+                            CoastGallery(ui)
+                            Spacer(Modifier.height(12.dp))
+                            Rule()
+                            WaveGain(ui)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
         if(maxWidth>=590.dp || maxHeight<390.dp){
@@ -86,7 +94,8 @@ fun Ui.palette(index:Int,cover:Boolean=false){
             }
         }else Column{
             Stage(ui,false,Modifier.weight(1f).fillMaxWidth()){}
-            Box(Modifier.heightIn(max=availableHeight*.61f)){panels()}
+            // Keep the EGL viewport independent of the scrollable controls.
+            Box(Modifier.height(availableHeight*.55f)){panels()}
         }
     }
  }
@@ -132,4 +141,9 @@ fun Ui.palette(index:Int,cover:Boolean=false){
         ui.prefs.edit().putString("custom",raw).apply();ui.palette(7);ui.sheet=""
     }){Text("应用")}
  }
+}
+
+
+@Composable private fun PartnerBlock(content:@Composable ColumnScope.()->Unit){
+    Column(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=6.dp),content=content)
 }

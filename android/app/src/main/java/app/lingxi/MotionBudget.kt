@@ -41,3 +41,11 @@ internal class FrameLoad{
         if(emergency)pressure=true
     }
 }
+
+// Keep the same field of view when the transport controls disappear.
+internal fun partnerSpan(home:Boolean,w:Float,h:Float,normalW:Int,normalH:Int):Float {
+    if(home)return minOf(w*.92f,h*1.32f)
+    val width=if(normalW>0)minOf(w,normalW.toFloat()) else w
+    val height=if(normalH>0)minOf(h,normalH.toFloat()) else h
+    return minOf(width*1.08f,height*1.14f)
+}

@@ -49,17 +49,9 @@ internal val currentInk=Brush.linearGradient(listOf(Color(0xff4ac4e4),Color(0xff
     val index=tabs.indexOf(if(ui.page=="add")"settings" else ui.page).coerceAtLeast(0)
     val slide by animateFloatAsState(index.toFloat(),spring(.83f,440f),label="navigation")
     BoxWithConstraints(Modifier.padding(horizontal=14.dp,vertical=7.dp)
-        .fillMaxWidth().glass(32).padding(5.dp).selectableGroup()){
+        .fillMaxWidth().padding(vertical=3.dp).selectableGroup()){
         val w=minOf(maxWidth,560.dp)/4
-        Box(Modifier.align(Alignment.Center).offset{IntOffset(((slide-1.5f)*w.toPx()).roundToInt(),0)}.width(w).height(49.dp)
-            .padding(horizontal=4.dp).shadow(5.dp,CircleShape,ambientColor=Blue,spotColor=Blue)
-            .clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xff36b2dc),Color(0xff417de0),Color(0xff7460db))))
-            .border(1.dp,Brush.verticalGradient(listOf(White.copy(.69f),White.copy(.07f))),CircleShape)){
-            Canvas(Modifier.fillMaxSize()){
-                val x=(.26f+(index-slide)*.6f)*size.width
-                drawCircle(Brush.radialGradient(listOf(White.copy(.48f),Color.Transparent),Offset(x,0f),size.height),size.height,Offset(x,0f))
-            }
-        }
+        ReefIndicator(w,slide)
         Row(Modifier.align(Alignment.Center)){
             tabs.forEachIndexed{i,page->
                 val active=i==index
@@ -70,7 +62,7 @@ internal val currentInk=Brush.linearGradient(listOf(Color(0xff4ac4e4),Color(0xff
                         ui.navigate(page)
                     },contentAlignment=Alignment.Center){
                     Canvas(Modifier.size(28.dp)){
-                        val ink=lerp(Color(0xff49678b),White,(1f-abs(slide-i)*1.68f).coerceIn(0f,1f))
+                        val ink=lerp(Mist,Blue,(1f-abs(slide-i)*1.68f).coerceIn(0f,1f))
                         val lift=1f+.09f*focus+.13f*sin(focus.coerceIn(0f,1f)*PI.toFloat())
                         scale(lift,lift){
                             scale(size.width/28f,size.height/28f,Offset.Zero){

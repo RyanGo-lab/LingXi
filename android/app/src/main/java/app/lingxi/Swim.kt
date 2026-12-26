@@ -50,13 +50,14 @@ internal class Drift{
 }
 
 // Local clock runs only for playback or an explicit preview. It never drives the palette.
-internal class Swim(private val kind:Int,private val random:Random=Random.Default) {
+internal class Swim(private val kind:Int,private val random:Random=Random.Default,private val classic:Boolean=false) {
+    private val motion=when(kind){0->3;1->4;2->5;6->7;else->kind}
     private var duration=period()
     private var style=0
     private var seconds=0f
     private var blend=0f
     private var active=0f
-    private fun period()=when(kind){3->6.7f;4->8.0f;7->5.8f;else->8.3f}+random.nextFloat()*1.2f
+    private fun period()=when(motion){3->6.7f;4->8.0f;7->5.8f;else->8.3f}+random.nextFloat()*1.2f
     var dx=0f;private set
     var dy=0f;private set
     var bend=0f;private set
@@ -104,7 +105,7 @@ internal class Swim(private val kind:Int,private val random:Random=Random.Defaul
         val sweep=power*sin(a)
         val kick=power*sin(2f*a)
         val pitch=power*sin(3f*a)
-        when(kind){
+        when(motion){
             3->{ // bell contracts, jets upwards twice, and coasts down
                 dx=.058f*sweep+.028f*turn*crest
                 dy=.058f*kick-.042f*crest*stride
@@ -157,11 +158,12 @@ internal class Swim(private val kind:Int,private val random:Random=Random.Defaul
         joy=mix(fromJoy,if(flourish).79f*glide+.44f*wake else sweet)
         wink=mix(fromWink,if(flourish)peak(.23f,.115f)+peak(1.45f,.19f)
             else peak(.49f,.205f)+.94f*peak(1.15f,.16f))
+        if(motion==7)wink=mix(fromWink,if(flourish)peak(.19f,.088f)+peak(.53f,.091f) else peak(.48f,.103f))
         var tail=0f;var curl=0f
         var lift=0f;var bank=0f;var drift=0f
         if(flourish){
             // Coil, push off, coast at the apex and settle. The centre leads the fins.
-            when(kind){
+            when(motion){
                 3->{
                     lift=.073f*tuck-.162f*peak(.79f,.35f)-.091f*peak(1.43f,.30f)
                     bank=-.28f*roll*side
@@ -194,7 +196,18 @@ internal class Swim(private val kind:Int,private val random:Random=Random.Defaul
             lift=-.057f*sweet+.042f*peak(.84f,.22f)
             bank=side*.235f*roll
             tail=.62f*peak(.96f,.66f)*sin(10.3f*age)
-            curl=if(kind==5)1.18f*nuzzle-.72f*again else -side*.88f*roll
+            curl=if(motion==5)1.18f*nuzzle-.72f*again else -side*.88f*roll
+        }
+        if(!classic && !flourish)when(motion){
+            3->{ lift=.036f*tuck-.094f*nuzzle-.047f*again;bank*=.44f;tail+=.51f*roll }
+            4->{ bank=-.18f*roll;drift=-.043f*nuzzle;lift=-.038f*again;tail=.89f*sin(7f*age)*glide }
+            7->{ bank=-.39f*roll;lift=.046f*tuck-.114f*peak(.68f,.33f);drift=.07f*roll;tail+=.41f*again }
+            else->{ bank=.22f*side*roll;curl+=.3f*peak(.29f,.2f);tail=.85f*sin(14f*age)*glide }
+        }
+        if(motion==7){
+            // Tail beats ease out as the flipper folds back in.
+            tail=(if(flourish)1.1f else .82f)*sin(age*12.1f)*peak(.45f,.44f)
+            curl+=.46f*peak(.28f,.17f)-.24f*peak(.61f,.21f)
         }
         val ease=1-exp(-15f*d)
         handStroke+=(tail-handStroke)*ease
@@ -207,5 +220,41 @@ internal class Swim(private val kind:Int,private val random:Random=Random.Defaul
         pressX=mix(fromX,drift+targetX*.109f*turnTo+if(flourish)0f else side*.031f*roll)
         pressY=mix(fromY,lift+targetY*(if(flourish).015f else .071f)*turnTo)
         if(age>2.7f)flourish=false
+    }
+}
+
+// Fast attacks for transients, much slower changes for the scattered light.
+internal class ReefLight {
+    var impact=0f;private set
+    var bloom=0f;private set
+    var glint=0f;private set
+    var wave=1f;private set
+    var phase=0f;private set
+    var touchX=.5f;private set
+    var touchY=.5f;private set
+    var flash=0f;private set
+    fun touch(x:Float,y:Float){
+        touchX=x.coerceIn(0f,1f);touchY=y.coerceIn(0f,1f)
+        flash=1f
+        wave=0f
+    }
+    private var trigger=false
+    fun step(dt:Float,low:Float,mid:Float,high:Float,hit:Float,tap:Float){
+        val d=dt.coerceIn(0f,.1f)
+        fun smooth(now:Float,demand:Float,rise:Float,fall:Float):Float{
+            val to=demand.coerceIn(0f,1f)
+            return now+(to-now)*(1f-exp(-d*if(to>now)rise else fall))
+        }
+        flash*=exp(-4.4f*d)
+        if(flash<.001f)flash=0f
+        val attack=max(max(tap,flash),hit*.96f+low*.52f)
+        val speed=(.72f*mid+.39f*low+.58f*high+.25f*flash).coerceIn(0f,1.6f)
+        phase=(phase+d*speed)%(2f*PI.toFloat())
+        impact=smooth(impact,attack,29f,5.6f)
+        bloom=smooth(bloom,.51f*low+.86f*mid+.29f*high+.65f*max(tap,flash),2.7f,1.8f)
+        glint=smooth(glint,high+.25f*hit,13f,4.7f)
+        wave=min(1f,wave+d*.91f)
+        if(attack>.28f && !trigger && (wave>.43f || tap>.8f))wave=0f
+        trigger=attack>.19f
     }
 }

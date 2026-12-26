@@ -32,6 +32,8 @@ data class Track(@PrimaryKey val id:String=UUID.randomUUID().toString(),val loca
 }
 data class NowCard(val title:String,val artist:String,val album:String,val cover:String)
 @Dao interface Library {
+ @Query("UPDATE Track SET size=:bytes,changed=:stamp WHERE id=:id")
+ suspend fun written(id:String,bytes:Long,stamp:Long)
  @Query("SELECT title,artist,album,cover FROM Track WHERE id=:id") fun nowCard(id:String):Flow<NowCard?>
  @Query("SELECT * FROM Track WHERE id NOT IN (SELECT oldId FROM TrackAlias)") suspend fun snapshot():List<Track>
  @Query("SELECT * FROM Track WHERE id NOT IN (SELECT oldId FROM TrackAlias) ORDER BY added DESC") fun all():Flow<List<Track>>
@@ -165,7 +167,11 @@ class Lingxi:Application(){
         })
     }
  }
- fun grant(uri:Uri){runCatching{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}}
+ fun grant(uri:Uri){
+    val read=Intent.FLAG_GRANT_READ_URI_PERMISSION
+    runCatching{contentResolver.takePersistableUriPermission(uri,read or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+        .recoverCatching{contentResolver.takePersistableUriPermission(uri,read)}
+ }
  fun picture(id:String,bytes:ByteArray):String{
     val o=BitmapFactory.Options().apply{inJustDecodeBounds=true}
     BitmapFactory.decodeByteArray(bytes,0,bytes.size,o)

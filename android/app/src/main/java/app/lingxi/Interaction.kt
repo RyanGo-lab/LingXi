@@ -47,6 +47,22 @@ fun Ui.expression(at:Long):Float{
  return if(age in 0f..1.15f)sin(PI.toFloat()*age/1.15f).pow(2) else 0f
 }
 internal class Pose {
+    // Reserve space for the crown and tail, ease towards the limits instead of clipping.
+    fun keepInView(width:Float,height:Float,span:Float){
+        val reach=.422f+.072f*abs(sin(angle))
+        side=min(side,min(span*1.08f,min(width,height)*.46f/reach))
+        fun soft(v:Float,space:Float):Float{
+            val range=max(1f,space*.50f-side*reach)
+            return range*tanh(v/range)
+        }
+        dx=soft(dx,width);dy=soft(dy,height)
+    }
+    fun pin(height:Float,span:Float){
+        dx=0f
+        dy=height*.256f-84f*span/640f
+        angle=0f
+        side=span
+    }
     var dx=0f;var dy=0f;var side=0f;var angle=0f
 }
 @Composable internal fun Details(ui:Ui,kind:Int,pose:Pose){
@@ -56,7 +72,8 @@ internal class Pose {
     if(!ui.extras || ui.burst==0L || elapsed !in 0f..2.65f)return@Canvas
     if(pose.side<=0f)return@Canvas
     val l=ui.lights
-    val home=kind<3 || kind==6
+    if(kind>=6)return@Canvas
+    val home=kind<3
     val origin=center+Offset(pose.dx,pose.dy)
     val unit=pose.side/640f
     val pivot=if(kind==7)203f else 238f
@@ -65,7 +82,8 @@ internal class Pose {
         val a=x-256f;val b=y-pivot
         return origin+Offset(a*c-b*s,pivot-256f+a*s+b*c)*unit
     }
-    when(if(kind>=6)1 else kind%3){
+    // Delfi responds with the eyelids, tail and flippers instead of particles.
+    when(kind%3){
         1->{
             // Fanned spray at the crown, with drag and gravity. Rings disperse after the apex.
             val head=when(kind){6->anchor(221f,115f);7->anchor(355f,108f);1->anchor(222f,124f);else->anchor(312f,130f)}
@@ -74,8 +92,9 @@ internal class Pose {
                 if(t>0 && t<1){
                     val seed=sin(23.7f*j)
                     val velocity=if(home)95f else 151f
-                    val opacity=sin(PI.toFloat()*t).pow(.65f)
+                    val intensity=sin(PI.toFloat()*t).pow(.65f)
                     val p=head+Offset(seed*68*t+8*sin(5*t+j),-velocity*(2.56f+cos(j*2.3f)*.36f)*t+velocity*1.89f*t*t)*unit
+                    val opacity=intensity*((p.y+12*density)/(36*density)).coerceIn(0f,1f)
                     val r=(2f+4.2f*(.5f+.5f*seed)+t*2.4f)*unit
                     drawCircle(Color(0xffb7faff).copy(.16f*opacity),r,p)
                     drawCircle(White.copy(.65f*opacity),r,p,style=Stroke(.72f*density))

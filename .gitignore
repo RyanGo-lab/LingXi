@@ -1,29 +1,22 @@
-# Local SDK, build products and IDE state
+# Gradle / Android build outputs
 .gradle/
 .kotlin/
-.idea/
-build/
+**/build/
 local.properties
-captures/
-*.iml
+
+# Signing keys & secrets (never commit)
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Packaged binaries
 *.apk
 *.aab
-*.apks
-*.idsig
-*.log
-*.hprof
-.env
-.env.*
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
 .DS_Store
 Thumbs.db
-
-# Never publish signing material
-*.keystore
-*.jks
-*.p12
-*.pem
-*.key
-keystore.properties
-signing.properties
-release-signing/
-google-services.json

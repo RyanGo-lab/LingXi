@@ -42,13 +42,18 @@ import androidx.window.layout.*
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){
     super.onCreate(savedInstanceState)
+    Appearance.mode=(application as Lingxi).prefs.getInt("appearance",0).coerceIn(0,2)
     enableEdgeToEdge()
+    if(Build.VERSION.SDK_INT>=29){
+        window.isStatusBarContrastEnforced=false
+        window.isNavigationBarContrastEnforced=false
+    }
     window.addOnFrameMetricsAvailableListener(Diagnostics.listener,Handler(Looper.getMainLooper()))
     val future=MediaController.Builder(this,SessionToken(this,ComponentName(this,Playback::class.java))).buildAsync()
     future.addListener({
         if(!isDestroyed){
             val controller=future.get()
-            setContent {MaterialTheme(colorScheme=lightColorScheme(primary=Blue,onSurface=Ink,secondaryContainer=Color(0xffcdddff),onSecondaryContainer=Blue,surface=Snow,surfaceVariant=Color(0xffdce5fc),outline=Mist.copy(.5f))){
+            setContent {MaterialTheme(colorScheme=if(Appearance.night)darkColorScheme(primary=Blue,onPrimary=Depth,onSurface=Ink,background=Depth,surface=Snow,surfaceVariant=Color(0xff1d3856),secondaryContainer=Color(0xff203f60),onSecondaryContainer=Blue,outline=Mist.copy(.6f)) else lightColorScheme(primary=Blue,onSurface=Ink,secondaryContainer=Color(0xffcdddff),onSecondaryContainer=Blue,surface=Snow,surfaceVariant=Color(0xffdce5fc),outline=Mist.copy(.5f))){
                 Root(application as Lingxi,controller)
             }}
         }
@@ -61,11 +66,24 @@ class MainActivity:ComponentActivity(){
  override fun onStop(){Monitor.visible=false;super.onStop()}
 }
 
-val Ink=Color(0xff112a50)
-val Blue=Color(0xff4263dd)
-val Mist=Color(0xff547093)
-val Snow=Color(0xfff1f7ff)
-val Ice=Brush.linearGradient(listOf(Color(0xffb2eafe),Color(0xffe0efff),Color(0xffd8dafa),Color(0xffe1ecff)))
+internal object Appearance {
+ var mode by mutableIntStateOf(0)
+ val original get()=mode==0
+ val night get()=mode==2
+ fun select(ui:Ui,index:Int){
+    mode=index.coerceIn(0,2)
+    ui.prefs.edit().putInt("appearance",mode).apply()
+ }
+}
+val Depth=Color(0xff081a30)
+val Ink get()=if(Appearance.night)Color(0xffeff7ff) else Color(0xff112a50)
+val Blue get()=if(Appearance.night)Color(0xff70dbff) else Color(0xff4263dd)
+val Mist get()=if(Appearance.night)Color(0xffacc3da) else if(Appearance.mode==1)Color(0xff395778) else Color(0xff547093)
+val Snow get()=if(Appearance.night)Color(0xff132b48) else Color(0xfff1f7ff)
+private val dawn=Brush.verticalGradient(listOf(Color(0xffdaedfa),Color(0xfff4f7fe),Color(0xffe8eefb)))
+private val dusk=Brush.verticalGradient(listOf(Color(0xff09192f),Color(0xff102d49),Color(0xff091b32)))
+private val classicIce=Brush.linearGradient(listOf(Color(0xffb2eafe),Color(0xffe0efff),Color(0xffd8dafa),Color(0xffe1ecff)))
+val Ice get()=when(Appearance.mode){0->classicIce;2->dusk;else->dawn}
 val Sea=Brush.verticalGradient(listOf(Color(0xff113563),Color(0xff102654),Color(0xff0b1939),Color(0xff050f23)))
 val I=Icons.Rounded
 val round=RoundedCornerShape(22.dp)
@@ -74,6 +92,8 @@ val White=Color.White
 class Ui(val app:Lingxi,val p:MediaController){
  val prefs=app.prefs
  var undone by mutableStateOf<String?>(null)
+ var ambient by mutableStateOf(prefs.getBoolean("pet.ambient",true))
+ var sideBars by mutableStateOf(prefs.getBoolean("pet.bars",true))
  var seaNotes by mutableStateOf(prefs.getBoolean("liora.notes",true))
  var playful by mutableStateOf(prefs.getBoolean("pet.playful",true))
  var extras by mutableStateOf(prefs.getBoolean("pet.extras",false))
@@ -189,13 +209,13 @@ class Ui(val app:Lingxi,val p:MediaController){
  val window=activity.window
  LaunchedEffect(window){if(Build.VERSION.SDK_INT>=30)window.attributes=window.attributes.apply{layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS}}
  val dark=ui.page=="play"
- val select=rememberLauncherForActivityResult(OpenMultipleDocuments()){uris->
+ val select=rememberLauncherForActivityResult(MusicFiles()){uris->
     if(uris.isNotEmpty())scope.launch{
         val found=withContext(Dispatchers.IO){uris.mapNotNull{app.grant(it);runCatching{app.readTrack(it)}.getOrNull()}}
         if(found.isNotEmpty())ui.play(found.distinctBy{it.id}) else Transport.error.value="无法打开，请换一个本地文件"
     }
  }
- val folder=rememberLauncherForActivityResult(OpenDocumentTree()){it?.let{u->
+ val folder=rememberLauncherForActivityResult(FolderGrantContract()){it?.let{u->
     app.grant(u);app.includeRoot(u.toString(),true);app.scanLibrary(u)
  }}
  val perm=rememberLauncherForActivityResult(RequestPermission()){if(it)app.scanLibrary(null) else Transport.error.value="未获媒体权限，仍可手选文件"}
@@ -223,9 +243,9 @@ class Ui(val app:Lingxi,val p:MediaController){
     val listener=object:Player.Listener{override fun onEvents(player:Player,events:Player.Events){ui.revision++}}
     p.addListener(listener);onDispose{p.removeListener(listener)}
  }
- DisposableEffect(dark,ui.zen,ui.awake,ui.dim){
+ DisposableEffect(dark,Appearance.mode,ui.zen,ui.awake,ui.dim){
     val bars=androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
-    bars.isAppearanceLightStatusBars=!dark;bars.isAppearanceLightNavigationBars=!dark
+    bars.isAppearanceLightStatusBars=!Appearance.night;bars.isAppearanceLightNavigationBars=!Appearance.night
     val mask=androidx.core.view.WindowInsetsCompat.Type.systemBars()
     bars.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if(dark && ui.zen)bars.hide(mask) else bars.show(mask)
@@ -282,7 +302,7 @@ class Ui(val app:Lingxi,val p:MediaController){
  }
  BackHandler(ui.page!="home" || ui.sheet!=""){ui.exit()}
  Box(Modifier.fillMaxSize().background(if(dark)Sea else Ice)){
- if(dark)Water(ui) else Frost()
+ if(dark)Water(ui) else if(ui.page!="home")OceanBackdrop(ui)
  BoxWithConstraints(Modifier.fillMaxSize().then(if(dark)Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))){
     val wide=maxWidth>=600.dp && ui.hinge==0f
     SideEffect{ui.wide=wide}
@@ -310,10 +330,10 @@ class Ui(val app:Lingxi,val p:MediaController){
         LaunchedEffect(rule){delay(8500);ui.undone=null}
         Snackbar(Modifier.align(Alignment.BottomCenter).padding(horizontal=12.dp,vertical=18.dp),action={
             TextButton(onClick={app.setHidden(rule,false);ui.undone=null}){Text("撤销",color=Color(0xff95e8ff))}
-        },containerColor=Ink,shape=round){Text("已屏蔽文件夹 · 文件已保留",color=White)}
+        },containerColor=Depth,shape=round){Text("已屏蔽文件夹 · 文件已保留",color=White)}
     }
     val error=Transport.error.value
-    if(error.isNotEmpty())Text(error,Modifier.align(Alignment.TopCenter).padding(12.dp).clip(round).background(Ink).clickable{Transport.error.value=""}.padding(16.dp),color=White)
+    if(error.isNotEmpty())Text(error,Modifier.align(Alignment.TopCenter).padding(12.dp).clip(round).background(Depth).clickable{Transport.error.value=""}.padding(16.dp),color=White)
  }
  }
 }

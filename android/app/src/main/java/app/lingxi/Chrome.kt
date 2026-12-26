@@ -74,7 +74,7 @@ import kotlin.math.*
  Row(Modifier.padding(top=10.dp).horizontalScroll(scroll),horizontalArrangement=Arrangement.spacedBy(7.dp)){
     listOf("全部","收藏","最近","常听","歌单","缺歌词","缺封面","待整理","待核对","文件夹").forEach{title->
         val selected=ui.group==title
-        val bg=if(selected)Brush.horizontalGradient(listOf(Color(0xff215998),Color(0xff515dc4))) else Brush.horizontalGradient(listOf(White.copy(.65f),White.copy(.4f)))
+        val bg=if(selected)Brush.horizontalGradient(listOf(Color(0xff215998),Color(0xff515dc4))) else Brush.horizontalGradient(listOf(Snow.copy(.78f),Snow.copy(.5f)))
         Box(Modifier.clip(CircleShape).background(bg).clickable{
             if(title=="文件夹" && selected)ui.libraryFolder=null
             ui.group=title;ui.pages.selecting=false;ui.pages.selected=emptySet()

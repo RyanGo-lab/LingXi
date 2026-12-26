@@ -67,7 +67,8 @@ class Liora {
             val margin=max(.008f,startX[i]/span-.052f)
             val px=startX[i]+span*(if(travel<0f)margin*tanh(travel/margin) else travel)
             val py=startY[i]-span*((.28f+.09f*cos(i*1.8f))*t+.024f*sin(4*t))
-            val f=min(1f,10*t)*(1-t*t)
+            val edge=((py/span+.015f)/.12f).coerceIn(0f,1f)
+            val f=min(1f,10*t)*(1-t*t)*edge*edge*(3f-2f*edge)
             val j=count++*4
             points[j]=2*px/width-1
             points[j+1]=1-2*py/height

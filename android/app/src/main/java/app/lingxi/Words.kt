@@ -27,10 +27,13 @@ private fun MatchResult.ms():Long{
     val (m,s,f)=destructured
     return m.toLong()*60000+s.toLong()*1000+f.padEnd(3,'0').toLong()
 }
+internal fun cueOffset(raw:String)=Regex("""(?i)\[offset:\s*([+-]?\d{1,9})]""").find(raw)?.groupValues?.get(1)?.toLongOrNull()?:0
 fun parseLrc(raw:String):List<Line>{
-    val offset=Regex("""(?i)\[offset:\s*([+-]?\d{1,9})]""").find(raw)?.groupValues?.get(1)?.toLongOrNull()?:0
+    val offset=cueOffset(raw)
     val lines=sortedMapOf<Long,Line>()
     val plain=mutableListOf<Line>()
+    val after=mutableListOf<Long?>()
+    var preceding:Long?=null
     fun put(time:Long,text:String,stamps:List<Syllable>){
         if(text.isBlank())return
         val key=(time-offset).coerceAtLeast(0L)
@@ -41,7 +44,13 @@ fun parseLrc(raw:String):List<Line>{
     raw.lineSequence().map{it.trim()}.filter{it.isNotBlank() && !meta.matches(it)}.forEach{row->
         val yrc=timedRow.find(row)
         val times=if(yrc!=null)listOf(yrc.groupValues[1].toLong()) else stamp.findAll(row).take(64).map{it.ms()}.toList()
-        if(times.isEmpty()){plain+=Line(-1,row);return@forEach}
+        if(times.isEmpty()){
+            plain+=Line(-1,row)
+            after+=preceding
+            preceding=null
+            return@forEach
+        }
+        preceding=times.singleOrNull()?.let{(it-offset).coerceAtLeast(0L)}
         val content=if(yrc==null)stamp.replace(row,"").trim() else row.substring(yrc.range.last+1)
         val pieces=(if(yrc==null)enhanced else unitStamp).findAll(content).toList()
         if(pieces.isEmpty()){times.forEach{put(it,content,emptyList())};return@forEach}
@@ -61,7 +70,14 @@ fun parseLrc(raw:String):List<Line>{
             put(at,text,words.map{it.copy(start=it.start+delta,end=it.end+delta)})
         }
     }
-    return if(lines.isEmpty())plain else lines.values.toList()
+    if(lines.isEmpty())return pairedPlain(plain)
+    // Only pair unmarked continuations if each cue has exactly one, in order.
+    if(plain.size>=2 && plain.size==lines.size && after==lines.keys.toList()){
+        val rows=lines.values.toList()
+        val pairs=pairedPlain(rows.zip(plain).flatMap{listOf(it.first,it.second)})
+        if(pairs.size==rows.size && rows.none{'\n' in it.text})return pairs
+    }
+    return lines.values.toList()
 }
 fun lyricIndex(lines:List<Line>,time:Long):Int{
  if(lines.isEmpty() || lines[0].ms<0)return -1

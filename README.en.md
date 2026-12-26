@@ -1,24 +1,40 @@
 <p align="center">
-  <img src="docs/gallery/banner.png" alt="Lingxi · Hear the ocean breathe" width="100%">
+  <img src="docs/gallery/banner.png" alt="Lingxi · 1.2.0" width="100%">
 </p>
 
 <p align="center"><strong>Put on your headphones. Dive into your own record collection.</strong></p>
 <p align="center">Lingxi is a local music player for Android. Pick a track and watch the light move with it.</p>
 <p align="center"><a href="#listen"><strong>Get started</strong></a>　·　<a href="docs/BUILD.md">Build notes (中文)</a>　·　<a href="README.md">简体中文</a></p>
 
-## From daylight to deep water
+## Three ways to see the sea
 
-The home screen opens in pale morning blue. Tap the jellyfish and the light fades to midnight. Bass notes lift the bell. A shimmer runs down the tentacles. Switch to vinyl and drag across the waveform to revisit a favorite few seconds.
+<p align="center">
+<img src="docs/gallery/first-tide.png" width="31%" alt="First Tide" />
+<img src="docs/gallery/shallow.png" width="31%" alt="Shallow Reef" />
+<img src="docs/gallery/deep.png" width="31%" alt="Deep Sea" />
+</p>
 
-[![Home, the jellyfish in motion, and a record with its sleeve](docs/gallery/showcase.png)](docs/gallery/showcase.png)
+The default **初汐** theme uses a lightweight gradient and fine ripples. Open **设置** and choose **初汐**, **浅海** or **深海** below the companion. In all three themes, tap the full cover to open the player. The companion stays anchored to the glass on Home. Tap or double-tap it for a response, or touch the water to light it up. Bass accents the glass, sustained notes bend the light shafts, and high frequencies catch the coral. Find the visual controls under **设置 → 互动与场景**.
 
-<p align="center"><a href="docs/gallery/home.png">Home</a>　 ·　 <a href="docs/gallery/life.png">Now playing</a>　 ·　 <a href="docs/gallery/vinyl.png">Vinyl</a></p>
+Previews use demo tracks and offscreen companion renders. Performance depends on your device.
 
 ## Four companions
 
 [![Lumi the jellyfish, Nami the whale, Liora the seahorse and Delfi the dolphin](docs/gallery/ocean.png)](docs/gallery/ocean.png)
 
-Touch a companion or guide it across the screen, then let go and watch it drift back. By default, movement follows the audio signal. Pause the song and the waves settle. An independent color cycle is available too. Each mode remembers its own palette and motion settings.
+In the full player, touch a companion or guide it across the screen, then let go and watch it drift back. By default, movement follows the audio signal. Pause the song and the waves settle. An independent color cycle is available too. Each mode remembers its own palette and motion settings.
+
+### Below the surface
+
+Tap the open water in the companion player to hide the controls. The light on the seabed stays in place as the music plays. Tap the upper right to bring the controls back.
+
+<p align="center">
+  <img src="docs/gallery/reef-controls.png" width="31%" alt="Seahorse palette in shallow water" />
+  <img src="docs/gallery/immersive.png" width="31%" alt="Dolphin in full screen" />
+  <img src="docs/gallery/record.png" width="31%" alt="Vinyl in the shallows" />
+</p>
+
+The companion keeps its size and moves to the center when controls disappear. Previews use sample tracks and simulated audio features. Lyric search prefers bilingual lyrics for equally matched results. Optional on-device translation fills missing Chinese lines.
 
 ## A closer listen
 
@@ -38,9 +54,11 @@ Touch a companion or guide it across the screen, then let go and watch it drift 
 
 ## Get started
 
-1. Download the signed APK from **Releases**. You need Android 9 or newer, ARM64 and OpenGL ES 3.0. The app interface is in Chinese.
-2. Open **设置 → 导入音乐 → 授权文件夹** to grant access to a music folder. Lingxi looks for tracks, matching LRC files and local artwork.
+1. [Download the signed 1.2.0 APK](https://github.com/RyanGo-lab/LingXi/releases/download/v1.2.0/Lingxi-1.2.0-arm64-v8a-release.apk) from **Releases**. You need Android 9 or newer, ARM64 and OpenGL ES 3.0. The app interface is in Chinese.
+2. Open **设置 → 曲库管理 → 导入音乐 → 授权文件夹** to grant access to a music folder. Lingxi looks for tracks, matching LRC files and local artwork.
 3. Choose a song and try **伙伴** (companions), **歌词** (lyrics) or **黑胶** (vinyl).
+
+**File edits.** Library corrections stay in the app by default. Explicit writeback can change MP3 and FLAC tags, lyrics and artwork. Grant access to the containing folder if prompted. Keep a separate backup of important files. Undoing a library edit does not undo file changes.
 
 **Coming from a debug build?** The release uses a different signing certificate. Switching requires uninstalling the debug build, which clears private app data. Playlist exports contain local file references. They cannot restore your entire library, favorites or settings. Postpone the switch if you need to keep those records.
 
@@ -57,4 +75,4 @@ The [Android app](android/) uses Kotlin, Jetpack Compose, Media3 and Room. Keep 
 
 ---
 
-<p align="center"><sub>L I N G X I　　／　　Hear the ocean breathe</sub></p>
+<p align="center"><sub>L I N G X I　　／　　1.2.0</sub></p>

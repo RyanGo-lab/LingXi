@@ -70,7 +70,7 @@ abstract class ConsoleFixture{
                         Column(Modifier.padding(18.dp).verticalScroll(scroll)){
                             FindLyrics(ui,track,scroll){_,_,_,_->options}
                         }
-                    }else if(ui.page=="studio")StudioPage(ui) else Column{
+                    }else if(ui.page=="studio")StudioPage(ui) else if(ui.page=="partner")Partner(ui) else Column{
                         Box(Modifier.weight(1f)){
                             when(ui.page){
                                 "settings"->Settings(ui)
@@ -99,7 +99,7 @@ abstract class ConsoleFixture{
                 file.outputStream().use{assertTrue(image.compress(Bitmap.CompressFormat.PNG,100,it))}
                 image.recycle()
             }
-            if(prefix=="lyrics-"){
+            if(prefix=="themes-" || prefix=="lyrics-"){
                 val decor=activity.window.decorView as android.view.ViewGroup
                 fun tap(label:String,n:Int=0){
                     val root=decor.descendants.filterIsInstance<RootForTest>().first().semanticsOwner.unmergedRootSemanticsNode
@@ -112,6 +112,33 @@ abstract class ConsoleFixture{
                         event.recycle()
                         clock.idleFor(24,TimeUnit.MILLISECONDS)
                     }
+                }
+                if(prefix=="themes-"){
+                    ui.navigate("settings")
+                    assertTrue(Appearance.original)
+                    frame("initial")
+                    Appearance.select(ui,1)
+                    frame("shallow")
+                    tap("深海");frame("deep")
+                    assertTrue(Appearance.night)
+                    assertEquals(2,ui.prefs.getInt("appearance",-1))
+                    val beforeAwake=ui.awake
+                    tap("播放页常亮");frame("awake")
+                    assertEquals(!beforeAwake,ui.awake)
+                    tap("互动与场景");frame("opened")
+                    val bars=ui.sideBars
+                    val notes=ui.seaNotes
+                    tap("两侧频谱");frame("bars")
+                    assertEquals(!bars,ui.sideBars)
+                    assertEquals(notes,ui.seaNotes)
+                    tap("互动与场景");frame("closed")
+                    tap("浅海");frame("day")
+                    assertFalse(Appearance.night)
+                    tap("初汐");frame("restored")
+                    assertTrue(Appearance.original)
+                    assertEquals(0,ui.prefs.getInt("appearance",-1))
+                    assertEquals(track.id,ui.stored.single().id)
+                    return
                 }
                 frame("form")
                 tap("搜索歌词")
@@ -180,7 +207,7 @@ abstract class ConsoleFixture{
                 image.recycle()
                 frame("after")
             }
-            fun gesture(x:Float,y:Float,end:Float=y,endX:Float=x){
+            fun gesture(x:Float,y:Float,end:Float=y,endX:Float=x,settle:Long=450L){
                 val v=activity.window.decorView
                 val start=android.os.SystemClock.uptimeMillis()
                 fun send(type:Int,at:Float,px:Float=x){
@@ -191,7 +218,7 @@ abstract class ConsoleFixture{
                 send(0,y)
                 if(end!=y || endX!=x)for(i in 1..8)send(2,y+(end-y)*i/8,x+(endX-x)*i/8)
                 send(1,end,endX)
-                clock.idleFor(450,TimeUnit.MILLISECONDS)
+                clock.idleFor(settle,TimeUnit.MILLISECONDS)
             }
             val before=Studio.eq.bands[1].gain
             gesture(203f,457f,407f)
@@ -238,12 +265,37 @@ abstract class ConsoleFixture{
             ui.exit()
             assertNull(ui.libraryFolder)
             frame("folders")
+            // Robolectric leaves the native null-handle sentinels unset. No EGL surface is rendered here.
+            val egl=android.opengl.EGL14::class.java
+            for(name in listOf("DISPLAY","CONTEXT","SURFACE")){
+                val field=egl.getField("EGL_NO_"+name)
+                if(field.get(null)==null){
+                    val ctor=field.type.getDeclaredConstructor(java.lang.Long.TYPE).apply{isAccessible=true}
+                    org.robolectric.util.ReflectionHelpers.setStaticField(field,ctor.newInstance(0L))
+                }
+            }
             ui.navigate("partner")
             ui.theme=2
             repeat(100){ui.lights.step(.03f,null,false,2,ui.palettes,1f)}
             frame("palette")
             ui.frame=2200000000L
             frame("palette2")
+            val window=activity.window.decorView as android.view.ViewGroup
+            fun labels(text:String):List<SemanticsNode>{
+                val root=window.descendants.filterIsInstance<RootForTest>().first().semanticsOwner.unmergedRootSemanticsNode
+                fun flatten(node:SemanticsNode):List<SemanticsNode> = listOf(node)+node.children.flatMap{flatten(it)}
+                return flatten(root).filter{node->node.config.getOrNull(SemanticsProperties.Text)?.any{it.text==text}==true}
+            }
+            val anchor=labels("互动与场景").single().boundsInWindow.center
+            repeat(3){
+                gesture(anchor.x,window.height*.92f,anchor.y+64f,settle=0L)
+                gesture(window.width*.74f,anchor.y,settle=100L)
+                assertTrue("open immediately after swipe",labels("触摸回应与播放页游动").isNotEmpty())
+                gesture(anchor.x,window.height*.92f,anchor.y+64f,settle=0L)
+                assertEquals(anchor,labels("互动与场景").single().boundsInWindow.center)
+                gesture(window.width*.85f,anchor.y,settle=100L)
+                assertTrue("close during fling",labels("触摸回应与播放页游动").isEmpty())
+            }
             assertTrue((ui.pages.offsets["filters"]?:0)>0)
         }finally{
             Studio.enabled=false;Studio.eq=Eq()
@@ -255,6 +307,13 @@ abstract class ConsoleFixture{
     }
 }
 
+@org.robolectric.annotation.Implements(android.view.TextureView::class)
+class NoGpuPreview:org.robolectric.shadows.ShadowView() {
+    @org.robolectric.annotation.Implementation
+    override fun draw(canvas:Canvas) = Unit
+}
+
+@Config(shadows=[NoGpuPreview::class])
 class ScreenCheck:ConsoleFixture(){
     @Test fun screens()=exercise("")
 }
@@ -269,4 +328,9 @@ class WideScreenCheck:ConsoleFixture(){
 
 class LyricsScreenCheck:ConsoleFixture(){
     @Test fun applySecond()=exercise("lyrics-")
+}
+
+
+class ThemesScreenCheck:ConsoleFixture(){
+    @Test fun switchAndRestore()=exercise("themes-")
 }

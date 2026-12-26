@@ -36,11 +36,14 @@ import org.json.JSONArray
 import java.net.SocketTimeoutException
 
 class NetworkStatus(val code:Int):java.io.IOException()
-data class Hit(val song:String,val artist:String,val album:String,val duration:Long,val words:String,val synced:Boolean,val source:String="LRCLIB",val page:Long=0,val lastCue:Long=-1,val cues:Int=0)
+data class Hit(val song:String,val artist:String,val album:String,val duration:Long,val words:String,val synced:Boolean,val source:String="LRCLIB",val page:Long=0,val lastCue:Long=-1,val cues:Int=0){
+    internal val coverage by lazy{app.lingxi.coverage(words)}
+}
 fun ranked(hits:List<Hit>,title:String,artist:String,length:Long):List<Hit>{
-    return hits.filter{it.words.isNotBlank()}.map{it to it.matchFor(title,artist,length)}
+    return hits.filter{it.words.isNotBlank()}.distinctBy{listOf(it.song,it.artist,it.duration,it.words,it.source)}.map{it to it.matchFor(title,artist,length)}
        .sortedWith(compareByDescending<Pair<Hit,Fit>>{it.second.safe}
            .thenByDescending{it.second.score+(if(it.first.synced)4 else 0)}
+           .thenByDescending{it.second.safe && it.first.coverage.bilingual}
            .thenBy{if(it.second.gap<0)Long.MAX_VALUE else it.second.gap})
        .map{it.first}.distinctBy{it.words}.take(12)
 }
@@ -51,7 +54,7 @@ internal fun readLrclib(json:String):List<Hit>{
         val row=data.optJSONObject(i)?:continue
         fun read(key:String)=if(row.isNull(key))"" else row.optString(key).trim()
         val timed=read("syncedLyrics")
-        val text=timed.ifBlank{read("plainLyrics")}
+        val text=withTranslation(timed.ifBlank{read("plainLyrics")},row)
         if(text.length in 1..180000)result+=Hit(read("trackName"),read("artistName"),read("albumName"),
             (row.optDouble("duration",0.0)*1000).toLong(),text,timed.isNotEmpty())
     }
@@ -255,7 +258,7 @@ private fun Lingxi.checkSong(t:Track):Report{
             Column(Modifier.weight(1f).clickable(enabled=!saving){returnY=scroll.value;chosen=h}.padding(13.dp)){
                 Text(h.song,color=Ink,fontWeight=FontWeight.SemiBold,fontSize=15.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Text(listOf(h.artist,h.album).filter{it.isNotBlank()}.distinct().joinToString(" · "),color=Mist,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(listOf(if(fit.safe)"匹配 "+fit.score+"% · "+fit.label().substringAfter(" · ") else fit.label(),h.source,if(h.synced)"同步" else "纯文本",
+                Text(listOf(if(fit.safe)"匹配 "+fit.score+"% · "+fit.label().substringAfter(" · ") else fit.label(),h.source,if(h.coverage.bilingual)"双语" else "",if(h.synced)"同步" else "纯文本",
                     if(h.duration>0)clock(h.duration) else if(h.lastCue>0)"末句 "+clock(h.lastCue) else "").filter{it.isNotBlank()}.joinToString(" · "),
                     color=if(fit.safe)Blue else Mist,fontSize=12.sp,lineHeight=18.sp)
             }

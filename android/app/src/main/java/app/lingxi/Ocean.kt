@@ -139,7 +139,7 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
  private class Frame{
     val rgb=FloatArray(12);val drops=FloatArray(128)
     val swim=FloatArray(4);val motion=FloatArray(4);val state=FloatArray(4)
-    var kind=0;var count=0;var dx=0f;var dy=0f;var side=0f;var width=0f;var height=0f
+    var reef=false;var kind=0;var count=0;var dx=0f;var dy=0f;var side=0f;var width=0f;var height=0f
     var ratio=1f
  }
  private val gate=Any()
@@ -156,7 +156,7 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
     if(!isAvailable)return
     synchronized(gate){
         val f=pending
-        f.kind=kind;f.dx=dx;f.dy=dy;f.width=logicalW;f.height=logicalH;f.ratio=ratio
+        f.reef=true;f.kind=kind;f.dx=dx;f.dy=dy;f.width=logicalW;f.height=logicalH;f.ratio=ratio
         f.side=min(logicalW,logicalH)*scale
         f.motion[0]=l.body;f.motion[1]=l.bass*.62f+l.hit*.55f+tap;f.motion[2]=l.mid;f.motion[3]=dx.coerceIn(-90f,90f)
         f.state[0]=l.phase;f.state[1]=blink;f.state[2]=l.high;f.state[3]=l.level
@@ -175,6 +175,7 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
     glViewport(0,0,w,ht)
     glClearColor(0f,0f,0f,0f);glClear(GL_COLOR_BUFFER_BIT)
     glUniform1i(u("kind"),f.kind)
+    glUniform1i(u("reef"),if(f.reef)1 else 0)
     glUniform4fv(u("swim"),1,f.swim,0)
     glUniform4fv(u("eyes"),1,eyes,0);glUniform3fv(u("colors[0]"),4,f.rgb,0)
     glUniform4fv(u("motion"),1,f.motion,0)

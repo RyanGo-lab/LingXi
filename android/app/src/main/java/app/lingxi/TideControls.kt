@@ -155,7 +155,7 @@ import androidx.compose.ui.graphics.lerp
             if(wake>0f && touch.x.isFinite() && touch.y.isFinite())drawCircle(Foam.copy((.45f*wake).coerceIn(0f,1f)),(r*elapsed).coerceAtLeast(1f),touch,style=Stroke(density))
         }
         if(!ui.zen)Box(Modifier.fillMaxWidth().fillMaxHeight(.24f).align(Alignment.BottomCenter),contentAlignment=Alignment.Center){
-            Text(t?.title?:"聆汐",color=Pearl,fontSize=18.sp,letterSpacing=1.1.sp,textAlign=TextAlign.Center,
+            Text(t?.title?:"聆汐",color=playerInk,fontSize=18.sp,letterSpacing=1.1.sp,textAlign=TextAlign.Center,
                 maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=24.dp))
         }
     }

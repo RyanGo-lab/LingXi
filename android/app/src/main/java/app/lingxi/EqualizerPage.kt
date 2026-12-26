@@ -196,7 +196,9 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean){
             val target=if(wide && panel==1)secondary else scroll
             LaunchedEffect(panel,wide){
                 if(panel!=0){
-                    delay(280)
+                    // Follow the same frame clock as the expanding preset deck.
+                    val start=withFrameNanos{it}
+                    do { val elapsed=withFrameNanos{it}-start } while(elapsed<280_000_000L)
                     val end=target.maxValue
                     if(end in 1 until Int.MAX_VALUE && target.value<end)
                         target.animateScrollTo(end,tween(220,easing=FastOutSlowInEasing))
@@ -231,7 +233,11 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean){
             }else{
                 val density=LocalDensity.current
                 var deskHeight by remember{mutableIntStateOf(0)}
-                val spare=availableHeight-(if(small)49.dp else 56.dp)-with(density){deskHeight.toDp()}-69.dp
+                // Do not animate down from a whole screen of empty space on first layout.
+                val measured=with(density){deskHeight.toDp()}
+                val reserve=if(deskHeight>0)measured else
+                    (availableHeight-502.dp).coerceIn(89.dp,159.dp)+321.dp
+                val spare=availableHeight-(if(small)49.dp else 56.dp)-reserve-69.dp
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)){
                     Box(Modifier.onSizeChanged{deskHeight=it.height}){desk()}
                     Spacer(Modifier.height(10.dp))

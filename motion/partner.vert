@@ -11,6 +11,7 @@ uniform vec4 motion;
 uniform vec4 state;
 uniform vec4 swim;
 uniform highp int kind;
+uniform highp int reef;
 uniform vec4 motes[32];
 uniform vec2 screen;
 uniform highp int particles;
@@ -41,8 +42,10 @@ void main(){
   vec2 radius=vec2(231.,246.);
   z=84.*sqrt(max(0.,1.-dot(axis/radius,axis/radius)));
   float yaw=.045*sin(T*.83)+.033*K;
+  if(reef==0){
   p.x+=yaw*z+anchor*(sin(T*1.32)*4.);
   p.y+=anchor*(breath*3.5-K*10.);
+  }
   float side=sign(axis.x);
   float hand=smoothstep(-16.,37.,axis.y);
   p.y+=hand*(2.8*sin(T*2.1+side*1.7)-K*6.);
@@ -57,6 +60,30 @@ void main(){
    p.x+=crest*6.*sin(T*1.2);
    p.y+=fins*(9.*sin(T*3.1+side*.4)-6.*K);
    z+=fins*22.*cos(T*3.1);
+  }
+  // Keep contact with the glass while the upper body and fins respond separately.
+  if(reef!=0){
+  float rim=smoothstep(264.,340.,p.y)*(1.-smoothstep(340.,383.,p.y));
+  p.y-=rim*smoothstep(30.,206.,abs(axis.x))*17.;
+  float flex=swim.y+.35*swim.w;
+  if(kind==0){
+   p.x-=axis.x*.044*flex*anchor;
+   p.y+=anchor*8.*flex+hand*side*swim.x*9.;
+   z+=anchor*12.*flex;
+  }else if(kind==2){
+   p.x+=(1.-smoothstep(40.,130.,p.y))*swim.x*8.;
+   p.y+=smoothstep(66.,146.,abs(axis.x))*side*flex*11.;
+  }else{
+   float wing=smoothstep(51.,156.,abs(axis.x));
+   p.y+=wing*hand*(side*swim.x*10.+flex*12.);
+   p.x+=wing*hand*side*swim.w*8.;
+   p.y+=anchor*smoothstep(290.,427.,p.x)*flex*(kind==6?22.:12.);
+   if(kind==6){
+    float fluke=smoothstep(278.,420.,grid.x*512.)*(1.-smoothstep(121.,226.,grid.y*512.));
+    p.x+=fluke*swim.y*13.;
+    p.y+=fluke*swim.x*10.;
+   }
+  }
   }
   d=axis.x*.012+axis.y*.007;
  }else if(kind==3){

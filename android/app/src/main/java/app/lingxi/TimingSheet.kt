@@ -167,7 +167,7 @@ fun displayMark(v:Long)=String.format(Locale.ROOT,"%d:%02d.%02d",v/60000,v/1000%
                     fontSize=13.sp,color=if(note.isBlank())Dusk else Color(0xffffc2c2))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     Button(onClick={mark(index,p.currentPosition,false)},enabled=!saving,modifier=Modifier.weight(1f),
-                        colors=ButtonDefaults.buttonColors(containerColor=Foam,contentColor=Ink)){Text("对齐此句")}
+                        colors=ButtonDefaults.buttonColors(containerColor=Foam,contentColor=if(Appearance.night)Depth else Ink)){Text("对齐此句")}
                     TextButton(enabled=ready && !saving && !looking,onClick={
                         val next=if(timed)t.copy(offset=offset?:return@TextButton)
                             else t.copy(lyrics=stampLines(rows,estimated?:return@TextButton)?:return@TextButton,offset=0)

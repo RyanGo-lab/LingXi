@@ -33,7 +33,7 @@ suspend fun Lingxi.bilingual(t:Track):List<Line> = withContext(Dispatchers.IO){
             file?.let{contentResolver.openInputStream(it)?.use{f->decodeText(f.bounded(1024*1024))}}
         }
     }.getOrNull()
-    if(local.isNullOrBlank())original else joinChinese(original,parseSide(local))
+    completeRefrains(if(local.isNullOrBlank())original else joinChinese(original,parseSide(local)))
 }
 suspend fun Lingxi.importChinese(t:Track,uri:Uri)=withContext(Dispatchers.IO){
     val text=contentResolver.openInputStream(uri)!!.use{decodeText(it.bounded(1024*1024))}

@@ -53,16 +53,26 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 
 internal val calligraphy=FontFamily(Font(R.font.wenkai,loadingStrategy=FontLoadingStrategy.Async))
 
+// Software canvases (including screenshot capture) do not isolate RenderNode blend modes.
+private fun Modifier.lyricLayer(draw:androidx.compose.ui.graphics.drawscope.ContentDrawScope.()->Unit)=drawWithContent{
+    val canvas=drawContext.canvas
+    if(canvas.nativeCanvas.isHardwareAccelerated)draw()
+    else{
+        canvas.saveLayer(Rect(Offset.Zero,size),Paint())
+        try{draw()}finally{canvas.restore()}
+    }
+}
+
 @Composable private fun Lettering(ui:Ui,line:Line,focus:Boolean,shift:Int,wide:Boolean,end:Long){
  val text=remember(line){line.text.substringBefore('\n')}
  var layout by remember(text){mutableStateOf<TextLayoutResult?>(null)}
  val timed=focus && line.ms>=0
  val fontSize=if(wide)32 else if(ui.pen)24 else 22
- val ink by androidx.compose.animation.animateColorAsState(if(focus)Color(0xfff5fbff) else Color(0xffdbeafa),tween(380),label="lit")
+ val ink by androidx.compose.animation.animateColorAsState(if(!Appearance.night)Depth else if(focus)Color(0xfff5fbff) else Color(0xffdbeafa),tween(380),label="lit")
  val font=if(ui.pen)calligraphy else FontFamily.SansSerif 
  Text(text,
     modifier=Modifier.graphicsLayer{compositingStrategy=if(focus)CompositingStrategy.Offscreen else CompositingStrategy.Auto}
-        .drawWithContent{
+        .lyricLayer{
             drawContent()
             val positions=layout
             if(timed && positions!=null && positions.layoutInput.text.text==text && text.isNotEmpty()){
@@ -78,14 +88,14 @@ internal val calligraphy=FontFamily(Font(R.font.wenkai,loadingStrategy=FontLoadi
                     val top=positions.getLineTop(row)
                     val bottom=positions.getLineBottom(row)
                     val light=ui.lights
-                    fun glow(q:Float)=androidx.compose.ui.graphics.lerp(light.tint(q),White,(.19f+.17f*light.level).coerceIn(.19f,.38f))
+                    fun glow(q:Float)=if(!Appearance.night)androidx.compose.ui.graphics.lerp(light.tint(q),Depth,.57f) else androidx.compose.ui.graphics.lerp(light.tint(q),White,(.19f+.17f*light.level).coerceIn(.19f,.38f))
                     val color=Brush.horizontalGradient(listOf(glow(0f),glow(.5f),glow(1f)))
                     if(row>0)clipRect(bottom=top){drawRect(color,blendMode=BlendMode.SrcAtop)}
                     clipRect(top=top,right=x,bottom=bottom){
                         drawRect(color,blendMode=BlendMode.SrcAtop)
                         if(cursor<text.length){
                             val band=22.dp.toPx()
-                            drawRect(Brush.horizontalGradient(listOf(Color.Transparent,White.copy(.68f)),x-band,x),
+                            drawRect(Brush.horizontalGradient(listOf(Color.Transparent,playerInk.copy(.68f)),x-band,x),
                                 blendMode=BlendMode.SrcAtop)
                         }
                     }
@@ -93,7 +103,7 @@ internal val calligraphy=FontFamily(Font(R.font.wenkai,loadingStrategy=FontLoadi
             }
         },
     onTextLayout={layout=it},
-    style=TextStyle(color=if(timed)Color(0xffedf3ff) else ink,
+    style=TextStyle(color=if(!Appearance.night && timed)playerMuted else if(timed)Color(0xffedf3ff) else ink,
         fontFamily=font,fontWeight=if(ui.pen)FontWeight.Normal else FontWeight.Medium,fontSize=fontSize.sp,lineHeight=(fontSize*1.42f).sp,
         letterSpacing=.48.sp,lineBreak=LineBreak.Heading,textAlign=TextAlign.Center,
         shadow=if(focus)Shadow(Color(0x5268cdff),Offset.Zero,19f) else null))
@@ -114,7 +124,7 @@ internal val calligraphy=FontFamily(Font(R.font.wenkai,loadingStrategy=FontLoadi
         if(a>0f)ui.frame
         val breath=(.045f*light.level+.03f*light.bass+.016f*light.hit).coerceIn(0f,.079f)*a
         val scale=(if(plain).88f else .844f+.119f*a+breath)*press
-        scaleX=scale;scaleY=scale;alpha=opacity
+        scaleX=scale;scaleY=scale;alpha=if(!Appearance.night)sqrt(opacity) else opacity
         translationY=-a*density*(1.9f*light.level)
     }.combinedClickable(interactionSource=interaction,indication=null,onLongClickLabel="歌词与译文",onLongClick=onTools,
         onClickLabel=if(plain)"歌词与译文" else "从此行播放",onClick=if(plain)onTools else onSeek)
@@ -124,7 +134,7 @@ internal val calligraphy=FontFamily(Font(R.font.wenkai,loadingStrategy=FontLoadi
         val extra=line.text.substringAfter('\n',"")
         val subtitle=listOfNotNull(extra.takeIf{it.isNotBlank()},translation?.takeIf{it.isNotBlank() && it!=extra}).joinToString("\n")
         if(subtitle.isNotEmpty())Text(subtitle,style=TextStyle(textAlign=TextAlign.Center,lineBreak=LineBreak.Heading,
-            color=if(active)Color(0xffbdeaff) else Color(0xffc1d6f1),fontSize=if(wide)18.sp else 15.sp,
+            color=if(!Appearance.night)playerMuted else if(active)Color(0xffbdeaff) else Color(0xffc1d6f1),fontSize=if(wide)18.sp else 15.sp,
             lineHeight=if(wide)27.sp else 22.sp,letterSpacing=.28.sp),modifier=Modifier.padding(top=5.dp))
     }
 }
@@ -194,16 +204,16 @@ internal val calligraphy=FontFamily(Font(R.font.wenkai,loadingStrategy=FontLoadi
             if(d>0f)scale(1f,h/d,o){drawCircle(Brush.radialGradient(listOf(color,Color.Transparent),o,d),d,o)}
         }
     }
-    if(!ready){CircularProgressIndicator(color=Foam)}else if(lines.isEmpty()){
+    if(!ready){CircularProgressIndicator(color=playerAccent)}else if(lines.isEmpty()){
         Instrumental(ui,t)
     }else{
         LazyColumn(Modifier.widthIn(max=728.dp).fillMaxSize().graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}
-            .drawWithContent{
+            .lyricLayer{
                 drawContent()
                 drawRect(Brush.verticalGradient(0f to Color.Transparent,.15f to White,.76f to White,1f to Color.Transparent),blendMode=BlendMode.DstIn)
             },state,contentPadding=PaddingValues(start=14.dp,end=14.dp,top=if(plain)height*.13f else inset,bottom=if(plain)height*.18f else height*.54f)){
             itemsIndexed(lines,key={i,_->i.toString()}){i,line->
-                LyricRow(ui,line,translated[line.text.substringBefore('\n')],i==active && !plain,
+                LyricRow(ui,line,if(existingChinese(line))null else translated[line.text.substringBefore('\n')],i==active && !plain,
                     if(active<0)1 else abs(active-i),plain,wide,shift,timedEnd(lines,i,(t?.duration?:0)+shift),
                     onSeek={
                         val to=jumpTime(line.ms,shift,t?.duration?:0)

@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.audio.DecoderAudioRenderer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+@androidx.annotation.OptIn(UnstableApi::class)
 internal data class AlacConfig(
     val frameLength: Int,
     val compatibleVersion: Int,
@@ -93,6 +94,7 @@ internal data class AlacConfig(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 internal class AlacDecodeException(message: String, cause: Throwable? = null) :
     DecoderException(message, cause)
 
