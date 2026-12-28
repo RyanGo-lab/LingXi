@@ -35,7 +35,6 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 
 import androidx.compose.ui.graphics.drawscope.Stroke
-import android.media.AudioManager
 
 @Composable fun Frost(){
  Canvas(Modifier.fillMaxSize()){
@@ -165,8 +164,6 @@ private val thumbs=android.util.LruCache<String,ImageBitmap>(4)
  val p=ui.p;val t=ui.current
  val rules by ui.app.blocked.collectAsState()
  var timer by remember{mutableIntStateOf(if(Transport.stopAfter)3 else if(Transport.sleepUntil>0)-1 else 4)}
- val manager=ui.app.getSystemService(AudioManager::class.java)
- val route=remember{manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map{it.productName.toString()}.distinct().joinToString()}
  Column(Modifier.fillMaxSize()){
     Column(Modifier.fillMaxWidth().verticalScroll(ui.position("coast-settings"))){
         Box(Modifier.fillMaxWidth().height(145.dp)){
@@ -196,6 +193,21 @@ private val thumbs=android.util.LruCache<String,ImageBitmap>(4)
             Toggle("播放页常亮",ui.awake){ui.awake=it;ui.prefs.edit().putBoolean("awake",it).apply()}
             Toggle("沉浸时降低亮度",ui.dim){ui.dim=it;ui.prefs.edit().putBoolean("dim",it).apply()}
         }
+        FoldRow("锁屏与通知",I.NotificationsNone){
+            var media by remember{mutableStateOf(ui.prefs.getBoolean(SHOW_MEDIA,false))}
+            var lock by remember{mutableStateOf(media && ui.prefs.getBoolean(SHOW_LOCK,false))}
+            Toggle("通知显示歌曲与封面",media){on->
+                media=on
+                if(!on)lock=false
+                ui.prefs.edit().putBoolean(SHOW_MEDIA,media).putBoolean(SHOW_LOCK,lock).apply()
+            }
+            Toggle("锁屏播放器",lock){on->
+                lock=on
+                if(on)media=true
+                ui.prefs.edit().putBoolean(SHOW_MEDIA,media).putBoolean(SHOW_LOCK,lock).apply()
+            }
+            Text("关闭后隐藏当前歌曲资料，系统仍可能显示播放控制。锁屏卡片和胶囊样式由手机系统决定。",color=Mist,fontSize=12.sp,lineHeight=18.sp)
+        }
         PreferenceSection("睡眠定时"){
             Spacer(Modifier.height(3.dp))
             Segments(listOf("15 分","30 分","60 分","本曲","关闭"),timer){i->
@@ -213,23 +225,27 @@ private val thumbs=android.util.LruCache<String,ImageBitmap>(4)
         PreferenceSection("曲库管理"){
         Option("导入音乐","选择音频、授权文件夹与扫描曲库",I.CreateNewFolder){ui.navigate("add")}
         Option("已屏蔽的文件夹",if(rules.isEmpty())"未屏蔽任何目录" else "共 "+rules.size+" 个，可随时恢复",I.FolderOff){ui.sheet="hidden"}
-        Option("歌词与封面刮削","查看缺歌词的歌曲，逐首诊断或搜索",I.ManageSearch){ui.group="缺歌词";ui.search="";ui.navigate("library")}
+        Option("一键刮削","补齐封面与歌词，核对未匹配歌曲",I.ManageSearch){
+            ui.scrapeIds=ui.all.map{it.id}.distinct();ui.scrapeKind="全部";ui.sheet="batchScrape"
+        }
+        Option("迁移与备份","歌单、收藏和常用设置",I.Sync){ui.sheet="portable"}
         LocalCheck(ui)
         }
         PreferenceSection("音频与同步"){
         Option("专业音频",if(Studio.active)"Float32 · 应用内处理" else "原音或待播放",I.Equalizer){ui.navigate("studio")}
             TideRail("画面延迟",ui.sync.toFloat(),-250f,500f,if(ui.sync>0)"+${ui.sync} ms" else "${ui.sync} ms",0f,
-                {ui.sync=(it/25).roundToInt()*25}){ui.prefs.edit().putInt("sync",ui.sync).apply()}
+                {ui.sync=(it/25).roundToInt()*25},guard=true){ui.prefs.edit().putInt("sync",ui.sync).apply()}
             Rule()
             var volume by remember{mutableFloatStateOf(Transport.userVolume)}
             TideRail("播放器音量",volume,0f,1f,"${(volume*100).roundToInt()}%",null,
-                {volume=it;Transport.userVolume=it;p.volume=it}){ui.prefs.edit().putFloat("volume",volume).apply()}
+                {volume=it;Transport.userVolume=it;Transport.level(p,it)},guard=true){ui.prefs.edit().putFloat("volume",volume).apply()}
         Option("运行统计","帧预算与 PCM 分析",I.Speed){ui.sheet="stats"}
         }
         PreferenceSection("音频信号链"){
             val source=listOfNotNull(t?.file?.substringAfterLast('.')?.uppercase(),t?.sampleRate?.takeIf{it.isNotEmpty()}?.plus(" Hz"),t?.bits?.takeIf{it.isNotEmpty()}?.plus(" bit"),t?.rate?.takeIf{it>0}?.let{(it/1000).toString()+" kbps"}).joinToString(" · ")
-            Text("源文件  "+source.ifEmpty{"未知"}+"\n解码端  "+Monitor.format+"\n系统混音 · 实际精度与重采样未知\n可用设备  "+route+"\nUSB 独占直出未启用",color=Mist,fontSize=13.sp,lineHeight=23.sp,modifier=Modifier.padding(vertical=6.dp))
+            SignalStatus("源文件  "+source.ifEmpty{"未知"}+"\n")
         }
+        TextButton(onClick={ui.sheet="printLookup"}){Text("高级 · 指纹补查",color=Mist,fontSize=13.sp)}
         Spacer(Modifier.height(28.dp))
         }
     }

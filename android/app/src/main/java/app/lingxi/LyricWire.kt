@@ -41,7 +41,7 @@ internal fun requestBytes(url:String,contact:String,timeout:Int,checkActive:()->
         conn.connectTimeout=timeout;conn.readTimeout=timeout
         conn.useCaches=false
         if(art)conn.instanceFollowRedirects=false
-        conn.setRequestProperty("User-Agent","Lingxi/1.0.0 ("+(if(art)"" else contact).ifBlank{"Android app.lingxi"}+")")
+        conn.setRequestProperty("User-Agent","Lingxi/1.3.0 ("+(if(art)"" else contact).ifBlank{"Android app.lingxi"}+")")
         try{
             val code=conn.responseCode
             if(art && code in listOf(301,302,303,307,308)){
@@ -49,7 +49,7 @@ internal fun requestBytes(url:String,contact:String,timeout:Int,checkActive:()->
                 if(System.nanoTime()-start>25000000000L)throw SocketTimeoutException()
                 continue
             }
-            if(code!=200)throw NetworkStatus(code)
+            if(code!=200)throw NetworkStatus(code,retryMs=retryDelay(conn.getHeaderField("Retry-After"),System.currentTimeMillis()))
             return conn.inputStream.use{input->
                 val out=ByteArrayOutputStream()
                 val buf=ByteArray(8192)

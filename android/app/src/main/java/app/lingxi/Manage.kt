@@ -148,14 +148,14 @@ import android.media.AudioManager
     Heading(if(dir!=null)dir.substringAfterLast('/').ifEmpty{"未提供目录"} else "曲库",ui){
         if(!folders)Btn(if(selecting)I.Close else I.Checklist,"批量选择"){selecting=!selecting;if(!selecting)checked=emptySet()}
         Btn(I.PlayCircle,"播放全部"){if(songs.isNotEmpty())ui.play(songs)}
-        Btn(I.Add,"导入音乐"){ui.navigate("add")}
+        Btn(I.Add,if(g=="歌单")"导入外部歌单" else "导入音乐"){if(g=="歌单")ui.sheet="transfer" else ui.navigate("add")}
     }
     CollectionSearch(ui)
     if(dir!=null)Text(dir.ifEmpty{"系统未提供路径"},fontSize=12.sp,color=Mist,modifier=Modifier.padding(top=9.dp,start=4.dp))
     if(g=="歌单")Row(Modifier.horizontalScroll(ui.position("playlists"))){
-        TextButton(onClick={ui.target=null;ui.sheet="list"}){Text("＋ 新建")}
-        lists.forEach{l->TextButton(onClick={ui.chosen=l.id}){Text(l.name,color=if(selected==l)Blue else Mist)}}
+        TextButton(onClick={ui.target=null;ui.batch=emptyList();ui.sheet="list"}){Text("＋ 新建")}
         if(selected!=null)Btn(I.Edit,"编辑歌单"){ui.sheet="playlist"}
+        lists.forEach{l->TextButton(onClick={ui.chosen=l.id}){Text(l.name,color=if(selected==l)Blue else Mist)}}
     }
     if(folders){
         if(frame==null)TideProgress(Modifier.fillMaxWidth().padding(top=14.dp))
@@ -184,12 +184,9 @@ import android.media.AudioManager
         return@Column
     }
     Row(verticalAlignment=Alignment.CenterVertically){
+        val pendingCount=remember(selected,g){if(g=="歌单")selected?.members()?.count{it.startsWith("~1")}?:0 else 0}
+        if(pendingCount>0)TextButton(onClick={ui.sheet="refill"}){Text("待补 "+pendingCount,color=Blue)}
         Label(if(frame==null)"读取中" else songs.size.toString()+" 首",14,Mist,false,Modifier.weight(1f))
-        TextButton(enabled=songs.isNotEmpty() || progress.total>0,onClick={
-            ui.scrapeIds=songs.filter{!selecting || it.id in checked}.map{it.id}.distinct()
-            ui.scrapeKind=if(selecting && g !in listOf("缺封面","缺歌词"))"已选" else g
-            ui.sheet="batchScrape"
-        }){Text(if(progress.done<progress.total)progress.done.toString()+"/"+progress.total else "一键刮削",fontSize=13.sp)}
         if(g=="最近" || g=="常听")TextButton(onClick={ui.sheet="clearHistory"}){Text("清空历史")}
         else if(g!="歌单")TextButton(onClick={
             ui.pages.setOrder(ui.prefs,(sort+1)%order.size,reverse,0L)
@@ -209,7 +206,7 @@ import android.media.AudioManager
             if(subset.isNotEmpty()){
                 Btn(I.QueueMusic,"加入队列"){p.addMediaItems(subset.map{it.item()});selecting=false;checked=emptySet()}
                 Btn(I.PlaylistAdd,"批量加入歌单"){ui.target=null;ui.batch=subset.map{it.id};ui.sheet="list"}
-                Btn(I.Favorite,"批量收藏"){ui.app.scope.launch{subset.filterNot{it.favorite}.forEach{ui.app.db.like(it.id)}}}
+                Btn(I.Favorite,"批量收藏"){ui.app.scope.launch{subset.filterNot{it.favorite}.forEach{ui.app.db.like(it.id)};Tide.update(ui.app)}}
                 if(subset.any{supportsDirectTagWrite(it.file)})Btn(I.Save,"写入所选原文件"){
                     ui.batch=subset.filter{supportsDirectTagWrite(it.file)}.map{it.id};ui.sheet="batchWrite"
                 }
@@ -280,15 +277,17 @@ import android.media.AudioManager
  }
  LaunchedEffect(sheet){if(sheet!="list" && sheet!="batchExport" && sheet!="batchWrite")ui.batch=emptyList()}
  if(sheet=="" || sheet=="queue")return
+ if(sheet=="portable"){PortableSheet(ui);return}
+ if(sheet=="transfer"||sheet=="refill"){PlaylistSheet(ui,if(sheet=="refill")playlist else null);return}
  if(sheet=="timing" && t!=null){key(t.id){TimingSheet(ui,t)};return}
  fun close(){ui.sheet=""}
  val title=when(sheet){
-    "batchWrite"->"写入所选原文件？";"batchScrape"->"一键刮削";"overwrite"->"写入并覆盖原文件？";"lyricTools"->"歌词与译文";"inspect"->"资料诊断与刮削";"findLyrics"->"搜索歌词";"block"->"屏蔽所在文件夹？";"hidden"->"已屏蔽的文件夹";"stats"->"运行统计";"custom"->"自定义渐变";"lookup"->"在线补全";"more"->t?.title.orEmpty();"edit"->"曲目资料";"list"->"添加到歌单";"playlist"->"编辑歌单";"delete"->"从曲库移除？";"clearHistory"->"清空所有播放历史？";else->"聆汐"
+    "batchWrite"->"写入所选原文件？";"printLookup"->"指纹补查";"batchScrape"->"一键刮削";"overwrite"->"写入并覆盖原文件？";"lyricTools"->"歌词与译文";"inspect"->"资料诊断与刮削";"findLyrics"->"搜索歌词";"block"->"屏蔽所在文件夹？";"hidden"->"已屏蔽的文件夹";"stats"->"运行统计";"custom"->"自定义渐变";"lookup"->"在线补全";"more"->t?.title.orEmpty();"edit"->"曲目资料";"list"->"添加到歌单";"playlist"->"编辑歌单";"delete"->"从曲库移除？";"clearHistory"->"清空所有播放历史？";else->"聆汐"
  }
  androidx.compose.ui.window.Dialog(onDismissRequest={close()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
     val menu=sheet=="more"
     val fg=if(menu)White else Ink
-    Surface(Modifier.widthIn(max=478.dp).fillMaxWidth(.94f).border(1.dp,White.copy(if(menu).22f else .8f),round),shape=round,color=Color.Transparent){
+    Surface(Modifier.widthIn(max=478.dp).fillMaxWidth(.94f).border(1.dp,White.copy(if(menu || Appearance.night).18f else .55f),round),shape=round,color=Color.Transparent,contentColor=fg){
         Column(Modifier.background(if(menu)Brush.linearGradient(listOf(Color(0xff23476a),Color(0xff122746),Color(0xff101b38))) else Brush.verticalGradient(listOf(Snow,if(Appearance.night)Depth else Color(0xffdfebff)))).padding(horizontal=17.dp,vertical=12.dp).fillMaxWidth().heightIn(max=622.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){if(menu){Cover(t,Modifier.size(50.dp).clip(RoundedCornerShape(13.dp)));Spacer(Modifier.width(12.dp))}
                 Column(Modifier.weight(1f)){Text(title,color=fg,fontSize=18.sp,fontWeight=FontWeight.SemiBold,maxLines=3,overflow=TextOverflow.Ellipsis);if(menu){Label(t?.artist.orEmpty(),13,Dusk);Label(t?.badge().orEmpty(),11,Foam)}}
@@ -296,10 +295,11 @@ import android.media.AudioManager
             val sheetScroll=key(sheet){if(sheet in listOf("more","hidden","custom","lyricTools"))ui.position("sheet:"+sheet+(if(sheet=="more" || sheet=="lyricTools")t?.id else "")) else rememberScrollState()}
             Column(Modifier.verticalScroll(sheetScroll)){
                 when(sheet){
+                    "printLookup"->PrintSheet(ui)
                     "batchScrape"->BatchSheet(ui)
                     "batchWrite"->{
-                        Text("将为 "+ui.batch.size+" 首 MP3 或 FLAC 写入非空资料、封面和歌词。其他格式跳过。逐首校验，取消授权会停止后续写入。",color=Mist)
-                        Option("确认写入原文件","如需授权，请选择歌曲所在文件夹",I.Save){
+                        Text("将为 "+ui.batch.size+" 首歌曲写入非空资料、封面和歌词。按文件内容识别格式，逐首校验，取消授权会停止后续写入。",color=Mist)
+                        Option("确认写入原文件","已授权的歌曲将直接写入，其他歌曲按系统提示授权",I.Save){
                             overwrite(ui.batch,false);close()
                         }
                     }
@@ -309,8 +309,8 @@ import android.media.AudioManager
                                 overwrite(listOf(t.id),true);close()
                             }
                         }else{
-                            Text("写入非空资料、封面和歌词。写入前校验音频，写入后重新读取核对。系统要求授权时请选择原文件所在目录。",color=Mist,fontSize=14.sp)
-                            Option("确认写入原文件","支持 MP3 和 FLAC",I.Save){overwrite(listOf(t.id),false);close()}
+                            Text("写入非空资料、封面和歌词，保留音频。已授权目录可直接写入。",color=Mist,fontSize=14.sp)
+                            Option("确认写入原文件","支持 MP3、FLAC 和兼容的 M4A",I.Save){overwrite(listOf(t.id),false);close()}
                         }
                     }
                     "lyricTools"->if(t!=null){
@@ -324,7 +324,7 @@ import android.media.AudioManager
                             }
                             if(shift!=0)TextButton(onClick={app.scope.launch{db.shift(t.id,-shift)}}){Text("恢复原始时间")}
                             Rule()
-                            Toggle("自动补充中文译文",ui.chinese){ui.chinese=it;ui.prefs.edit().putBoolean("chinese",it).apply()}
+                            Toggle("缺少译文时使用本机翻译",ui.chinese){ui.chinese=it;ui.prefs.edit().putBoolean("chinese",it).apply()}
                             if(ui.languageNote.isNotBlank() && ui.chinese)Text(ui.languageNote,color=Mist,fontSize=13.sp,lineHeight=19.sp)
                             if(ui.chinese)TextButton(onClick={ui.translationRetry++;close()}){Text("重新检查译文")}
                         }
@@ -386,7 +386,11 @@ import android.media.AudioManager
                                         SongAction("选择封面",icon=I.Image){ui.importLyrics=false;pick.launch(arrayOf("image/*"))}
                                         SongAction("导入歌词",icon=I.Lyrics){ui.importLyrics=true;pick.launch(arrayOf("*/*"))}
                                         if(t.lyrics.isNotBlank())SongAction("导出 LRC"){ui.exportText=t.lyrics;export.launch(t.title+".lrc")}
-                                        if(supportsDirectTagWrite(t.file))SongAction("写入并覆盖原文件","保持原音质，直接覆盖保存名称、封面与歌词",I.Save){ui.sheet="overwrite"}
+                                        if(supportsDirectTagWrite(t.file))SongAction("写入并覆盖原文件","保持原音质，直接覆盖保存名称、封面与歌词",I.Save){
+                                            if(!app.backup(t).isFile){
+                                                overwrite(listOf(t.id),false);close()
+                                            }else ui.sheet="overwrite"
+                                        }
                                         if(t.file.endsWith(".flac",true))SongAction("另存带标签的 FLAC","写入非空资料、封面及歌词，保留原件"){tagged.launch(t.title+" - 聆汐.flac")}
                                         SongAction("重新读取本地资料",icon=I.Refresh){app.resetTrackToLocal(t.id);close()}
                                     }
@@ -406,21 +410,39 @@ import android.media.AudioManager
                         listOf("标题","歌手","专辑","年份","作者","曲目号","歌词 / LRC").forEachIndexed{i,s->
                             OutlinedTextField(fields[i],{fields[i]=it},label={Text(s)},modifier=Modifier.fillMaxWidth(),maxLines=if(i==6)6 else 1)
                         }
-                        Button(onClick={
-                            app.scope.launch{
-                                val old=db.find(t.id)?:return@launch
-                                db.save(old.copy(title=fields[0].ifBlank{t.title},artist=fields[1],album=fields[2],year=fields[3],author=fields[4],number=fields[5],lyrics=fields[6],locked=true))
-                            };close()
-                        }){Text("保存到曲库并锁定")}
+                        val saveScope=rememberCoroutineScope()
+                        var saving by remember{mutableStateOf(false)}
+                        fun saveEdit(writeFile:Boolean){
+                            if(saving)return
+                            saving=true
+                            val data=fields.toList()
+                            saveScope.launch{
+                                try{
+                                    val old=db.find(t.id)?:error("missing")
+                                    db.save(old.copy(title=data[0].ifBlank{t.title},artist=data[1],album=data[2],year=data[3],author=data[4],number=data[5],lyrics=data[6],locked=true))
+                                    if(writeFile && app.backup(t).isFile)ui.sheet="overwrite"
+                                    else{
+                                        if(writeFile)overwrite(listOf(t.id),false)
+                                        close()
+                                    }
+                                }catch(e:CancellationException){throw e}
+                                catch(e:Exception){saving=false;Transport.error.value="未能保存曲目资料"}
+                            }
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Button(enabled=!saving,onClick={saveEdit(false)}){Text("保存到曲库并锁定")}
+                            if(supportsDirectTagWrite(t.file))TextButton(enabled=!saving,onClick={saveEdit(true)}){Text("同时写入原文件")}
+                        }
                     }
                     "batchExport"->{
                         val tracks=ui.all.associateBy{it.id}
                         for(ext in listOf("m3u8","m3u"))Option("导出 "+ui.batch.size+" 首 · "+ext.uppercase()){
-                            ui.exportText="#EXTM3U\n"+ui.batch.mapNotNull{tracks[it]?.location}.joinToString("\n")
+                            ui.exportText=portableM3u(ui.batch,tracks)
                             export.launch("聆汐."+ext)
                         }
                     }
                     "list"->{
+                        if(t==null&&ui.batch.isEmpty())Option("导入外部歌单","从文件或粘贴列表匹配本地歌曲",I.FileOpen){ui.sheet="transfer"}
                         val addIds=if(t!=null)listOf(t.id) else ui.batch
                         var name by remember{mutableStateOf("")}
                         OutlinedTextField(name,{name=it},label={Text("新歌单名称")})
@@ -435,13 +457,23 @@ import android.media.AudioManager
                         Option("保存名称"){if(name.isNotBlank())app.scope.launch{db.save(playlist.copy(name=name))};close()}
                         val map=ui.all.associateBy{it.id}
                         val ids=playlist.members()
-                        Option("导出 M3U8","使用授权的本机 URI"){
-                            ui.exportText="#EXTM3U\n"+ids.mapNotNull{map[it]}.joinToString("\n"){it.location}
+                        val holes=ids.count{it.startsWith("~1")}
+                        if(holes>0)Option("补全歌单","还有 "+holes+" 首待补，按原位置重新匹配",I.PlaylistAdd){ui.sheet="refill"}
+                        Option("导出 M3U8","包含歌名、歌手和本机 URI"){
+                            ui.exportText=portableM3u(ids,map)
                             export.launch(playlist.name+".m3u8")
                         }
-                        ids.forEachIndexed{i,id->
+                        var page by remember(playlist.id){mutableIntStateOf(0)}
+                        val currentPage=page.coerceAtMost((ids.size-1).coerceAtLeast(0)/40)
+                        if(ids.size>40)Row(verticalAlignment=Alignment.CenterVertically){
+                            TextButton(enabled=currentPage>0,onClick={page=currentPage-1}){Text("上一页")}
+                            Label((currentPage+1).toString()+" / "+((ids.size+39)/40),13,Mist)
+                            TextButton(enabled=(currentPage+1)*40<ids.size,onClick={page=currentPage+1}){Text("下一页")}
+                        }
+                        ids.drop(currentPage*40).take(40).forEachIndexed{offset,id->
+                            val i=currentPage*40+offset
                             Row(verticalAlignment=Alignment.CenterVertically){
-                                Label(map[id]?.title?:"已移除",14,Ink,false,Modifier.weight(1f))
+                                Label(map[id]?.title?:ImportSong.read(id)?.let{"待补 · "+it.name}?:"已移除",14,Ink,false,Modifier.weight(1f))
                                 Btn(I.ArrowUpward,"上移"){if(i>0){val next=ids.toMutableList();next.add(i-1,next.removeAt(i));app.scope.launch{db.save(playlist.copy(ids=next.joinToString(",")))}}}
                                 Btn(I.Close,"移除"){val next=ids.toMutableList();next.removeAt(i);app.scope.launch{db.save(playlist.copy(ids=next.joinToString(",")))}}
                             }

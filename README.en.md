@@ -1,10 +1,16 @@
 <p align="center">
-  <img src="docs/gallery/banner.png" alt="Lingxi · 1.2.0" width="100%">
+  <img src="docs/gallery/banner.png" alt="Lingxi · 1.3.0" width="100%">
 </p>
 
 <p align="center"><strong>Put on your headphones. Dive into your own record collection.</strong></p>
 <p align="center">Lingxi is a local music player for Android. Pick a track and watch the light move with it.</p>
 <p align="center"><a href="#listen"><strong>Get started</strong></a>　·　<a href="docs/BUILD.md">Build notes (中文)</a>　·　<a href="README.md">简体中文</a></p>
+
+## New in 1.3.0
+
+Import TXT, CSV, XLSX, M3U and M3U8 playlists and match them to local tracks. Keep missing entries for later. Compare cover and release candidates across four sources, or fill gaps automatically without replacing existing artwork.
+
+Analyze loudness on demand for ReplayGain, control playback from the 4×2 home screen widget and choose what appears on the lock screen. See the [release notes](docs/RELEASES.md) for supported formats and upgrade details.
 
 ## Three ways to see the sea
 
@@ -54,7 +60,7 @@ The companion keeps its size and moves to the center when controls disappear. Pr
 
 ## Get started
 
-1. [Download the signed 1.2.0 APK](https://github.com/RyanGo-lab/LingXi/releases/download/v1.2.0/Lingxi-1.2.0-arm64-v8a-release.apk) from **Releases**. You need Android 9 or newer, ARM64 and OpenGL ES 3.0. The app interface is in Chinese.
+1. [Download 1.3.0 for ARM64](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0/Lingxi-1.3.0-arm64-v8a-release.apk) from **Releases**. You need Android 9 or newer, ARM64 and OpenGL ES 3.0. The app interface is in Chinese.
 2. Open **设置 → 曲库管理 → 导入音乐 → 授权文件夹** to grant access to a music folder. Lingxi looks for tracks, matching LRC files and local artwork.
 3. Choose a song and try **伙伴** (companions), **歌词** (lyrics) or **黑胶** (vinyl).
 
@@ -75,4 +81,8 @@ The [Android app](android/) uses Kotlin, Jetpack Compose, Media3 and Room. Keep 
 
 ---
 
-<p align="center"><sub>L I N G X I　　／　　1.2.0</sub></p>
+<p align="center"><sub>L I N G X I　　／　　1.3.0</sub></p>
+
+### Optional fingerprint lookup
+
+Regular tagging requires no account. Advanced fingerprint lookup can run independently or after ordinary matching for unidentified tracks without artwork. Only fingerprints and durations go to AcoustID. Credentials are encrypted locally using Android Keystore and can be removed in settings.

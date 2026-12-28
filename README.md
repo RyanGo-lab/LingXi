@@ -9,17 +9,27 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0-4f7cff" alt="version 1.2.0" />
-  <img src="https://img.shields.io/badge/Android-9.0%2B%20(API%2028–35)-3ddc84" alt="Android 9+" />
+  <img src="https://img.shields.io/badge/version-1.3.0-4f7cff" alt="version 1.3.0" />
+  <img src="https://img.shields.io/badge/Android-9.0%2B%20(API%2028%2B)-3ddc84" alt="Android 9+" />
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-7a5af8" alt="arm64-v8a" />
   <img src="https://img.shields.io/badge/GLES-3.0-0ea5e9" alt="OpenGL ES 3.0" />
 </p>
 
-<p align="center"><a href="https://github.com/RyanGo-lab/LingXi/releases/download/v1.2.0/Lingxi-1.2.0-arm64-v8a-release.apk"><strong>下载 1.2.0 正式版 APK</strong></a>　·　<a href="docs/RELEASES.md">更新说明</a>　·　<a href="docs/BUILD.md">构建指南</a>　·　<a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0/Lingxi-1.3.0-arm64-v8a-release.apk"><strong>下载 1.3.0 APK</strong></a>　·　<a href="docs/RELEASES.md">更新说明</a>　·　<a href="docs/BUILD.md">构建指南</a>　·　<a href="README.en.md">English</a></p>
 
 ---
 
 **聆汐** 是一款 Android 本地音乐播放器。挑一首熟悉的歌，看看低音落下时，伙伴的鳍尖怎样点亮水面。
+
+### 1.3.0 有什么新变化
+
+**带着歌单搬家。** 导入 TXT、CSV、XLSX 或 M3U/M3U8，让聆汐在本地曲库查找对应歌曲。缺少的曲目可以稍后补齐。
+
+**把封面选对。** 在线补全同时查询四个来源，按歌手、时长和发行版本筛选候选。自动整理跳过已有封面的歌，你也可以手动只换一张封面。
+
+**切歌时，少调几次音量。** 按需分析曲库响度，配合 ReplayGain 缩小曲目间的音量差。桌面新增 4×2 小组件，播放、切歌、收藏都能直接操作。
+
+[查看完整更新说明](docs/RELEASES.md) · [播放引擎与实测范围](docs/ENGINE-1.3.md)
 
 <p align="center">
   <img src="docs/gallery/first-tide.png" width="31%" alt="初汐，熟悉的淡蓝首页" />
@@ -72,7 +82,7 @@
 ### 三种播放视图与双语歌词
 - **伙伴 / 歌词 / 黑胶专辑**：留白处左右滑动切换视图，上下滑动切歌。
 - **逐字扫色与整首校时**：主歌词按当前伙伴渐变实时扫色；支持纯文本「一句校整首」、逐行打点对齐与同步轴查询。
-- **双语与字体**：内置霞鹜文楷（LXGW WenKai Lite Regular）与系统字体切换；优先读取自带双语与同目录中文旁挂 LRC/TXT。搜索时，同等匹配的结果优先选双语版。可合并同一结果中时间对应的中文轨道。已有中文的行保留原译，缺失时可选 Google ML Kit 端侧翻译（首次下载模型需联网）。
+- **双语与字体**：内置霞鹜文楷（LXGW WenKai Lite Regular）与系统字体切换；优先读取自带双语与同目录中文旁挂 LRC/TXT。搜索时，同等匹配的结果优先选双语版。可合并同一结果中时间对应的中文轨道。一键刮削也会为已有外文原词查找双语版本，按原文配对。简体中文环境下 Android 10 及以上优先以简体显示中文歌词。整首没有配对译文时，可选 Google ML Kit 端侧翻译（首次下载模型需联网）。
 
 ### 十段均衡器与专业调音
 - **可视化十段推子**：推子与波纹随播放频谱律动，触摸立即显示真实增益，支持十组听感预设及自定义配置保存。
@@ -80,16 +90,16 @@
 
 ### 本地曲库与按需刮削
 - **多目录授权与归并**：支持多授权目录扫描、同文件多入口去重归并（Room v3）、文件夹视图浏览，以及正序 / 倒序 / 固定随机排序记忆。
-- **本地优先刮削**　支持按缺项一键刮削与单曲手动搜索，默认只查本地与公开免注册来源（LrcAPI / LRCLIB），可选 VocaDB 或 MusicBrainz；保留逐曲撤回记录，默认保存在应用内。
+- **一键刮削**　从文件标签、视频标题和歌词头补齐曲目信息。联网时查询 Apple Music、MusicBrainz 和 Cover Art Archive 的发行信息或封面。歌词来自 LrcAPI、LRCLIB，也可手动查 VocaDB。自动跳过已有有效封面的曲目，优先处理缺歌名或歌手的歌曲，只补空缺。已有资料可通过单曲「在线补全」手动更改。自动更改只保存到曲库，可逐曲撤回。
 - **按需写回**　从单曲管理或多选工具栏确认写入 MP3、FLAC。只写入非空资料和可用封面。系统可能要求确认或重新授权文件夹。写回会修改原文件，曲库撤回不会还原外部文件，重要原件请另行备份。
 
 ---
 
 ## 下载安装
 
-前往本仓库右侧 [Releases](https://github.com/RyanGo-lab/LingXi/releases/tag/v1.2.0) 下载最新正式签名安装包：
+[查看已发布版本](https://github.com/RyanGo-lab/LingXi/releases) · [1.3.0 升级与实测](docs/ENGINE-1.3.md)
 
-- **安装包**：`Lingxi-1.2.0-arm64-v8a-release.apk`（仅 `arm64-v8a`，已启用 R8 代码裁剪与资源压缩）
+- **安装包**：`Lingxi-1.3.0-arm64-v8a-release.apk`（仅 `arm64-v8a`，已启用 R8 代码裁剪与资源压缩）
 - **系统要求**：Android 9.0 及以上（`minSdk 28` / `targetSdk 35`），支持 OpenGL ES 3.0，64 位 ARM 设备。
 - **升级**　1.1.0 和 1.2.0 正式签名版可覆盖安装。测试签名包无法直接覆盖，卸载会清除应用内数据。请先看[安装与迁移说明](docs/RELEASES.md)。
 
@@ -155,7 +165,7 @@ LingXi/
 ## 当前已知限制
 
 - 已通过电脑端 Gradle 编译、JVM 单元测试、Compose/Robolectric 屏幕检查及 Release R8 构建与 Lint 校验；**长播稳定性、折叠屏高频切换温升、蓝牙断连、通知栏外观与 R8 运行时表现仍需在实体设备上进一步实测**。
-- USB 独占输出、全库离线响度扫描、设备自动绑定配置不在当前版本范围内。
+- 整曲响度分析可在专业音频设置中手动启动。当前版本未提供 USB 独占输出。
 - 当前 Release APK 仅包含 `arm64-v8a` 架构，不含 x86 模拟器与 32 位 `armeabi-v7a` 库。
 
 ---
@@ -165,3 +175,9 @@ LingXi/
 - 字体、开源依赖与可选在线服务声明见 [NOTICE.md](NOTICE.md)。
 - Apache License 2.0 全文见 [LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt)。
 - 霞鹜文楷字体许可（SIL OFL 1.1）全文见 [LICENSE-WENKAI-OFL.txt](LICENSE-WENKAI-OFL.txt)。
+ 
+### 刮削与待核对
+
+- 普通刮削不需要账户或密钥。先检查本地标签、旁挂文件和文件名。允许联网时，再按曲名、歌手、时长和版本匹配发行资料与歌词。单一来源繁忙会暂时跳过，其他来源继续。可选「只检查本地文件」或「扩大搜索范围」。
+- 同名、版本冲突或资料不全的歌曲进入「待核对」。可人工检查、重试普通刮削或逐曲撤回。批量操作只更新应用内曲库。
+- 在设置底部「高级 · 指纹补查」保存 AcoustID 应用密钥和服务要求的个人密钥。密钥通过 Android Keystore 加密保存在本机，可关闭自动补查或清除密钥。启用后，普通联网刮削对仍缺封面且歌名或歌手未知的未锁定歌曲发送音频指纹和时长，不上传音频。也可单独补查。长按曲库「待核对」标签可移出已有封面的记录，保留歌曲。

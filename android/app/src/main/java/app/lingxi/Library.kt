@@ -16,6 +16,8 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
+internal val localAudioTypes=setOf("mp3","flac","wav","wave","m4a","mp4","alac","aac","opus","ogg","ape",
+    "aif","aiff","aifc","au","snd","oga","mka","m4b","amr","ac3","eac3","ac4","adts","mp2")
 interface AudioSource {fun uri():Uri}
 @Entity(indices=[Index(value=["location"],unique=true),Index(value=["file"])])
 data class Track(@PrimaryKey val id:String=UUID.randomUUID().toString(),val location:String,val file:String,
@@ -31,14 +33,26 @@ data class Track(@PrimaryKey val id:String=UUID.randomUUID().toString(),val loca
  fun members()=ids.split(',').filter{it.isNotBlank()}
 }
 data class NowCard(val title:String,val artist:String,val album:String,val cover:String)
+data class QueueEntry(val id:String,val location:String,val title:String,val artist:String,val album:String){
+ fun item(token:String)=MediaItem.Builder().setMediaId("$id/$token").setUri(Uri.parse(location))
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).build()).build()
+}
 @Dao interface Library {
+ @Query("SELECT id, location, title, artist, album FROM Track WHERE id IN (:ids) AND id NOT IN (SELECT oldId FROM TrackAlias)")
+ suspend fun queueRows(ids:List<String>):List<QueueEntry>
+ @Query("SELECT id, location, size, changed, duration, file FROM Track WHERE trackGain IS NULL AND id NOT IN (SELECT oldId FROM TrackAlias) ORDER BY played DESC")
+ suspend fun levelRows():List<LevelSource>
  @Query("UPDATE Track SET size=:bytes,changed=:stamp WHERE id=:id")
  suspend fun written(id:String,bytes:Long,stamp:Long)
+ @Query("SELECT title,artist,cover,favorite FROM Track WHERE id=:id") suspend fun tideTrack(id:String):TideTrack?
  @Query("SELECT title,artist,album,cover FROM Track WHERE id=:id") fun nowCard(id:String):Flow<NowCard?>
  @Query("SELECT * FROM Track WHERE id NOT IN (SELECT oldId FROM TrackAlias)") suspend fun snapshot():List<Track>
  @Query("SELECT * FROM Track WHERE id NOT IN (SELECT oldId FROM TrackAlias) ORDER BY added DESC") fun all():Flow<List<Track>>
  @Query("SELECT * FROM Track WHERE id=(SELECT COALESCE(a.canonical,t.id) FROM Track t LEFT JOIN TrackAlias a ON t.id=a.oldId WHERE t.location=:uri)") suspend fun findUri(uri:String):Track?
  @Query("SELECT * FROM Track WHERE id=:id") suspend fun find(id:String):Track?
+ @Query("""UPDATE Track SET trackGain=COALESCE(:trackDb,trackGain),albumGain=COALESCE(:albumDb,albumGain),peak=COALESCE(:trackPeak,peak)
+    WHERE id=:id AND location=:uri AND changed=:stamp AND size=:bytes""")
+ suspend fun gainOnly(id:String,uri:String,stamp:Long,bytes:Long,trackDb:Float?,albumDb:Float?,trackPeak:Float?):Int
  @Upsert suspend fun save(song:Track)
  @Query("SELECT * FROM Track WHERE file=:file AND id NOT IN (SELECT oldId FROM TrackAlias)") suspend fun byFile(file:String):List<Track>
  @Query("SELECT * FROM Playlist") suspend fun allLists():List<Playlist>
@@ -133,6 +147,12 @@ data class NowCard(val title:String,val artist:String,val album:String,val cover
     unlink(id)
  }
  @Query("SELECT * FROM Playlist ORDER BY name") fun lists():Flow<List<Playlist>>
+ @Query("UPDATE Playlist SET ids=:next WHERE id=:id AND ids=:prior") suspend fun patchSlots(id:String,prior:String,next:String):Int
+ @Query("UPDATE Track SET favorite=1 WHERE id IN (:ids)") suspend fun markFavorites(ids:List<String>)
+ @Transaction suspend fun restorePortable(lists:List<Playlist>,likes:List<String>){
+    lists.forEach{save(it)}
+    likes.chunked(300).forEach{markFavorites(it)}
+ }
  @Upsert suspend fun save(list:Playlist)
  @Delete suspend fun delete(list:Playlist)
 }
@@ -143,6 +163,7 @@ class Lingxi:Application(){
  internal val store by lazy {Room.databaseBuilder(this,Store::class.java,"lingxi.db").addMigrations(editMigration,aliasMigration).build()}
  val db by lazy {store.dao()}
  val prefs by lazy {getSharedPreferences("lingxi",MODE_PRIVATE)}
+ internal val levels by lazy {LevelLibrary(this)}
  val musicRoots by lazy {MutableStateFlow(prefs.getStringSet("music.roots",null)?.toSet()
     ?:setOfNotNull(prefs.getString("tree",null)))}
  fun includeRoot(key:String,include:Boolean){
@@ -234,18 +255,20 @@ class Lingxi:Application(){
         val local=readLocal(t,u,m,lrc,jpg)
         val duration=rawDuration.takeIf{it>0}?:local.duration
         if(filter && duration in 1L..29999L && prefs.getBoolean("short",true))return null
-        val info=local.tags
-        fun gain(key:String)=info[key]?.trim()?.substringBefore(' ')?.toFloatOrNull()?.takeIf{it.isFinite()}
-        val data=t.copy(trackGain=gain("REPLAYGAIN_TRACK_GAIN"),albumGain=gain("REPLAYGAIN_ALBUM_GAIN"),peak=gain("REPLAYGAIN_TRACK_PEAK"),duration=duration.takeIf{it>0}?:t.duration,size=size.takeIf{it>0}?:t.size,changed=changed,file=file,folder=dir.ifBlank{t.folder},lyrics=local.lyrics,cover=local.cover,
+        val levels=replayLevels(local.tags)
+        val data=t.copy(trackGain=levels.track,albumGain=levels.album,peak=levels.peak,duration=duration.takeIf{it>0}?:t.duration,size=size.takeIf{it>0}?:t.size,changed=changed,file=file,folder=dir.ifBlank{t.folder},lyrics=local.lyrics,cover=local.cover,
             rate=get(Tags.METADATA_KEY_BITRATE).toIntOrNull()?:0,
             sampleRate=local.rate,
             bits=local.bits)
-        if(t.locked)data else data.copy(title=cleanTitle(get(Tags.METADATA_KEY_TITLE).ifBlank{title}),artist=get(Tags.METADATA_KEY_ARTIST).ifBlank{artist},
-            album=get(Tags.METADATA_KEY_ALBUM).ifBlank{t.album},author=get(Tags.METADATA_KEY_AUTHOR).ifBlank{t.author},year=get(Tags.METADATA_KEY_YEAR).ifBlank{t.year},number=get(Tags.METADATA_KEY_CD_TRACK_NUMBER).ifBlank{t.number})
+        val metaName=get(Tags.METADATA_KEY_TITLE)
+        val metaArtist=get(Tags.METADATA_KEY_ARTIST).takeUnless(::descriptiveArtist).orEmpty()
+        if(t.locked)data else data.copy(title=if(placeholderTitle(metaName) || metaName==file.substringBeforeLast('.') || '《' in metaName && name.isNotBlank() && '《' in file)title else cleanTitle(metaName),
+            artist=metaArtist.ifBlank{artist}.ifBlank{t.artist},
+            album=get(Tags.METADATA_KEY_ALBUM).takeIf(::usableAlbum)?:t.album,author=get(Tags.METADATA_KEY_AUTHOR).ifBlank{t.author},year=get(Tags.METADATA_KEY_YEAR).ifBlank{t.year},number=get(Tags.METADATA_KEY_CD_TRACK_NUMBER).ifBlank{t.number}).localIdentity(local.tags,true)
     }catch(e:Exception){
         val local=readLocal(t,u,null,lrc,jpg)
         if(filter && before==null && local.cover.isBlank() && local.lyrics.isBlank() && local.rate.isBlank() && local.duration<=0L)return null
-        t.copy(lyrics=local.lyrics,cover=local.cover,bits=local.bits,sampleRate=local.rate,duration=local.duration.takeIf{it>0}?:t.duration)
+        t.copy(lyrics=local.lyrics,cover=local.cover,bits=local.bits,sampleRate=local.rate,duration=local.duration.takeIf{it>0}?:t.duration).localIdentity(local.tags,true)
     }finally{runCatching{m.release()}}
     if(before!=null && parsed==before)return before
     currentCoroutineContext().ensureActive()
@@ -297,7 +320,7 @@ class Lingxi:Application(){
                     catch(e:Exception){visited.remove(tree.authority to id);failures++;return}
                     val byName=files.associateBy{it.name.lowercase()}
                     val index=byName.mapValues{it.value.uri}
-                    for(f in files)if(f.name.substringAfterLast('.').lowercase() in listOf("mp3","flac","wav","m4a","mp4","alac","aac","opus","ogg","ape"))
+                    for(f in files)if(f.name.substringAfterLast('.').lowercase() in localAudioTypes)
                         add(f.uri,f.name,f.size,f.date,path,sideLyric(index,f.name),sideArt(index,f.name))
                     for((key,name) in dirs){currentCoroutineContext().ensureActive();walk(tree,key,path+"/"+name)}
                 }

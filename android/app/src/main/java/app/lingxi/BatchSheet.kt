@@ -53,11 +53,18 @@ import kotlin.math.*
     val worker=ui.app.scraper
     val status by worker.state.collectAsState()
     val pending=status.done<status.total
-    var goal by remember{mutableStateOf(when(ui.scrapeKind){"缺歌词"->Goal.WORDS;else->Goal.BOTH})}
+    var goal by remember{mutableStateOf(when(ui.scrapeKind){"缺歌词"->Goal.WORDS;"缺封面"->Goal.COVER;else->Goal.BOTH})}
     var name by remember{mutableStateOf(ui.prefs.getBoolean("normalize",true))}
     var local by remember{mutableStateOf(false)}
+    var broad by remember{mutableStateOf(ui.prefs.getBoolean("scrape.broad",false))}
     var discard by remember{mutableStateOf(false)}
-    val ids=ui.scrapeIds
+    if(worker.resumingPrint){
+        Text("另有补查任务，请在设置底部查看。",color=Mist)
+        return
+    }
+    val eligible by eligibleTracks(ui,if(status.running || pending)emptyList() else ui.scrapeIds,false)
+    val ids=eligible.orEmpty().filter{goal!=Goal.WORDS || it.lyrics.isBlank() && !instrumentalTitle(it.title)}.map{it.id}
+    if(status.total==0 && status.review.isNotEmpty())TextButton(onClick={ui.group="待核对";ui.search="";ui.pages.selecting=false;ui.navigate("library")}){Text("查看待核对歌曲 · "+status.review.size+" 首")}
     if(status.total>0){
         Group{
             Label((if(status.running)"正在整理" else if(pending)"已暂停" else "上次完成")+"    "+status.done+" / "+status.total,16,Ink,true)
@@ -83,20 +90,54 @@ import kotlin.math.*
         Text("可关闭窗口继续使用播放器。退出进程后从已记录的进度继续。已保存的结果可以在曲目菜单逐首撤回。",color=Mist,fontSize=14.sp)
         return
     }
-    if(ids.isEmpty())return
+    if(eligible==null){TideProgress();return}
     Label(ui.scrapeKind+"  ·  本次 "+ids.size+" 首",16,Ink,true)
     Spacer(Modifier.height(10.dp))
     Segments(Goal.entries.map{it.label},goal.ordinal){goal=Goal.entries[it]}
     Toggle("只检查本地文件",local){local=it}
     if(!local){
-        Toggle("用匹配结果校正歌名和歌手",name){name=it}
+        Toggle("扩大搜索范围",broad){broad=it;ui.prefs.edit().putBoolean("scrape.broad",it).apply()}
+        if(goal==Goal.BOTH)Toggle("补全缺失的歌名和歌手",name){name=it}
+
     }
-    val source=if(local)"仅访问已授权文件" else "Apple Music 官方原版封面与 LrcAPI / LRCLIB 歌词库"
-    Text((if(local)source else "缺项才向 "+source+" 查询歌名与歌手，不上传音频。")+"\n保留已有封面、歌词和锁定的歌名。最匹配的可靠结果直接保存到曲库，拿不准的留给你核对。可逐首撤回。",Modifier.padding(vertical=12.dp),color=Mist,fontSize=13.sp,lineHeight=20.sp)
+
+    val source=if(local)"仅检查本地标签与同目录文件。" else "按歌名、歌手或发行编号查询 Apple Music、MusicBrainz、封面档案和歌词库，不上传音频。"
+    val coverNote="自动跳过已有封面的歌曲，只填空缺。"
+    Text(source+coverNote+"仅更新曲库，可逐首撤回。",Modifier.padding(vertical=12.dp),color=Mist,fontSize=13.sp,lineHeight=20.sp)
     Button(
-        modifier=Modifier.fillMaxWidth(),onClick={
+        enabled=ids.isNotEmpty(),modifier=Modifier.fillMaxWidth(),onClick={
             ui.prefs.edit().putBoolean("normalize",name).apply()
-            worker.start(WorkPlan(ids,goal,name,local))
+            worker.start(WorkPlan(ids,goal,name,local,broad=broad && !local))
             ui.scrapeIds=emptyList()
-        }){Text("开始刮削 "+ids.size+" 首")}
+        }){Text(if(ids.isEmpty())"没有需要补齐的歌曲" else "开始刮削 "+ids.size+" 首")}
+}
+
+@Composable internal fun eligibleTracks(ui:Ui,ids:List<String>,prints:Boolean):State<List<Track>?>{
+    val all=ui.all
+    return produceState<List<Track>?>(null,all,ids,prints){
+        value=null
+        value=withContext(Dispatchers.IO){
+            if(ids.isEmpty())return@withContext emptyList<Track>()
+            val scope=ids.toHashSet()
+            all.filter{it.id in scope && (!prints || it.unknownIdentity() && !it.locked) && !it.validArt()}
+                .sortedByDescending{it.unknownIdentity()}
+        }
+    }
+}
+@Composable internal fun PrintSheet(ui:Ui){
+    val worker=ui.app.scraper
+    val status by worker.state.collectAsState()
+    if(status.done<status.total && !worker.resumingPrint){
+        Text("普通任务未结束，请在设置的一键刮削中完成或取消剩余任务。",color=Mist)
+    }
+    if(worker.resumingPrint){
+        Label("指纹补查  "+status.done+" / "+status.total,16,Ink,true)
+        if(status.message.isNotBlank())Text(status.message,color=Mist)
+        if(status.running){TextButton(onClick={worker.pause()}){Text("暂停")};return}
+        TextButton(onClick={worker.discard()}){Text("结束补查，保留已保存资料")}
+    }
+    val rows by eligibleTracks(ui,ui.all.map{it.id},true)
+    val ids=rows?.map{it.id}?:run{TideProgress();return}
+    if(ids.isEmpty())Text("暂无缺封面且身份未明的歌曲。",color=Mist)
+    FingerPanel(ui,worker,ids)
 }

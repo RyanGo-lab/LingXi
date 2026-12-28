@@ -23,3 +23,33 @@
 - 单元测试资源中的音频片段为合成测试音与自写文本，不随应用预置到正式曲库中。
 
 - 1.2.0 的浅海、深海、玻璃水纹与备用风景图由生成式图像工具为本项目制作。界面预览使用示例资料和离屏渲染的伙伴。
+
+## 耳机均衡参数
+
+内置参数由 [AutoEq 推荐结果](https://github.com/jaakkopasanen/AutoEq/tree/7ae0f56d53074872b028649617a22bbb4232feb7/results) 的 ParametricEQ 文本整理而成，覆盖 6032 条名称记录，共 6010 个不同参数组，不含原始测量录音或原始测量曲线。部分名称对应不同耳垫或降噪模式。应用仅在精确匹配时按保守强度加载，不能据此认定所有设备均可自动识别。
+
+MIT License
+
+Copyright (c) 2018-2022 Jaakko Pasanen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Optional audio fingerprint component
+
+The arm64-v8a library liblxprint.so uses Chromaprint 1.5.1 (LGPL 2.1) with Kiss FFT. See android/app/native for the upstream source archive, associated notices, LGPL text, JNI bridge and rebuild instructions. Sources from https://github.com/acoustid/chromaprint/releases/tag/v1.5.1 . To rebuild or replace this shared library use PowerShell 7 with Android NDK r27d on Windows, set ANDROID_NDK_HOME and run android/app/native/build.ps1, then rebuild the APK. No AcoustID credentials are distributed.

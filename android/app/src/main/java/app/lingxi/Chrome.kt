@@ -50,7 +50,30 @@ import kotlin.math.*
  }
  HorizontalDivider(Modifier.padding(start=46.dp),color=White.copy(.075f))
 }
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun CollectionSearch(ui:Ui){
+ val clearScope=rememberCoroutineScope()
+ var clearing by remember{mutableStateOf(false)}
+ val clearCovered:()->Unit={
+    if(!clearing){
+        clearing=true
+        clearScope.launch{
+            try{
+                val n=ui.app.scraper.clearCovered()
+                if(n>0 && ui.group=="待核对"){
+                    ui.pages.selecting=false
+                    ui.pages.selected=emptySet()
+                }
+                val message=when{
+                    n<0->"请先暂停整理"
+                    n==0->"没有已补封面的记录"
+                    else->"已移出 "+n+" 首，歌曲和封面已保留"
+                }
+                android.widget.Toast.makeText(ui.app,message,android.widget.Toast.LENGTH_SHORT).show()
+            }finally{clearing=false}
+        }
+    }
+}
  androidx.compose.foundation.text.BasicTextField(ui.search,{ui.search=it},singleLine=true,
     modifier=Modifier.fillMaxWidth().glass(24),textStyle=LocalTextStyle.current.copy(color=Ink,fontSize=15.sp),
     cursorBrush=SolidColor(Blue),decorationBox={input->
@@ -75,7 +98,10 @@ import kotlin.math.*
     listOf("全部","收藏","最近","常听","歌单","缺歌词","缺封面","待整理","待核对","文件夹").forEach{title->
         val selected=ui.group==title
         val bg=if(selected)Brush.horizontalGradient(listOf(Color(0xff215998),Color(0xff515dc4))) else Brush.horizontalGradient(listOf(Snow.copy(.78f),Snow.copy(.5f)))
-        Box(Modifier.clip(CircleShape).background(bg).clickable{
+        Box(Modifier.clip(CircleShape).background(bg).combinedClickable(
+            onLongClick=if(title=="待核对")clearCovered else null,
+            onLongClickLabel=if(title=="待核对")"移出已有封面的记录" else null
+        ){
             if(title=="文件夹" && selected)ui.libraryFolder=null
             ui.group=title;ui.pages.selecting=false;ui.pages.selected=emptySet()
         }.padding(16.dp,10.dp)){

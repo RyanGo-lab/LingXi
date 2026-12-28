@@ -28,10 +28,13 @@ internal fun withTranslation(raw:String,row:JSONObject):String{
     if(raw.length !in 1..180000)return raw
     val lines=parseLrc(raw)
     if(lines.isEmpty())return raw
-    val combined=joinChinese(lines,parseSide(other))
+    return attachChinese(raw,lines,joinChinese(lines,parseSide(other)))
+}
+
+internal fun attachChinese(raw:String,lines:List<Line>,combined:List<Line>):String{
     if(lines==combined)return raw
     if(lines.first().ms<0){
-        if(combined.size<2 || !combined.all{existingChinese(it)})return raw
+        if(combined.size<2 || !combined.all{existingChinese(it)} || raw.lineSequence().any{it.trimStart().startsWith("[")})return raw
         val text=combined.joinToString("\n"){it.text}
         return if(parseLrc(text)==combined)text else raw
     }

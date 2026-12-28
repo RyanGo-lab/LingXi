@@ -38,7 +38,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.lerp
 
 @Composable fun TideRail(name:String,value:Float,lo:Float,hi:Float,caption:String,zero:Float?,
-                          change:(Float)->Unit,save:()->Unit){
+                          change:(Float)->Unit,guard:Boolean=false,save:()->Unit){
+    val current by rememberUpdatedState(value)
     val update by rememberUpdatedState(change)
     val finish by rememberUpdatedState(save)
     var down by remember{mutableStateOf(false)}
@@ -52,17 +53,32 @@ import androidx.compose.ui.graphics.lerp
             contentDescription=name;stateDescription=caption
             progressBarRangeInfo=ProgressBarRangeInfo(value.coerceIn(lo,hi),lo..hi)
             setProgress{update(it.coerceIn(lo,hi));finish();true}
-        }.pointerInput(lo,hi){
+        }.pointerInput(lo,hi,guard){
             val m=12.dp.toPx()
             fun at(x:Float)=update(lo+(hi-lo)*((x-m)/(size.width-2*m).coerceAtLeast(1f)).coerceIn(0f,1f))
             awaitEachGesture{
                 val first=awaitFirstDown(false)
+                if(guard && first.isConsumed)return@awaitEachGesture
+                val startValue=current
+                val threshold=max(viewConfiguration.touchSlop,12.dp.toPx())
                 var moved=false
                 try{
                     while(true){
                         val c=awaitPointerEvent().changes.firstOrNull{it.id==first.id}?:break
                         if(c.isConsumed)break
                         val d=c.position-first.position
+                        if(guard){
+                            if(!c.pressed)break
+                            if(!moved){
+                                if(abs(d.y)>viewConfiguration.touchSlop || d.getDistance()>=threshold && abs(d.x)<2*abs(d.y))break
+                                if(abs(d.x)<threshold)continue
+                                moved=true;down=true
+                            }
+                            c.consume()
+                            val dx=d.x-sign(d.x)*min(abs(d.x),threshold)
+                            update((startValue+(hi-lo)*dx/(size.width-2*m).coerceAtLeast(1f)*.82f).coerceIn(lo,hi))
+                            continue
+                        }
                         if(!moved && d.getDistance()>viewConfiguration.touchSlop){
                             if(abs(d.y)>abs(d.x))break
                             moved=true;down=true

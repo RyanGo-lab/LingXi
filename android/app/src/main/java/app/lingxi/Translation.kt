@@ -20,20 +20,35 @@ private suspend fun <T> Task<T>.resultOnDevice():T=suspendCancellableCoroutine{c
     }
 }
 
+internal fun readableLyrics(lines:List<Line>,convert:(String)->String):List<Line>{
+    val jp=japaneseSong(lines)
+    return lines.map{line->
+        val text=line.text.split('\n').mapIndexed{i,s->
+            if(i==0 && jp || s.any{it in 'ぁ'..'ヿ' || it in '가'..'힣'})s
+            else convert(s).takeIf{it.length==s.length || line.words.isEmpty()}?:s
+        }.joinToString("\n")
+        if(text==line.text)line else line.copy(text=text)
+    }
+}
 suspend fun Lingxi.bilingual(t:Track):List<Line> = withContext(Dispatchers.IO){
+    val lines=localBilingual(t)
+    val locale=resources.configuration.locales[0]
+    if(locale.language=="zh" && locale.script!="Hant" && locale.country !in setOf("TW","HK","MO"))
+        readableLyrics(lines,::simplified) else lines
+}
+private suspend fun Lingxi.localBilingual(t:Track):List<Line> = withContext(Dispatchers.IO){
     val original=parseLrc(t.lyrics)
     if(original.isEmpty() || original.all{existingChinese(it)})return@withContext original
     val custom=File(filesDir,"zh-"+t.id+".lrc")
     val local=runCatching{
         if(custom.isFile)custom.readText() else {
             val files=neighbours(t,mutableMapOf())
-            val stem=t.file.lowercase().substringBeforeLast('.')
-            val file=listOf(".zh.lrc",".zh-cn.lrc",".zh-hans.lrc",".chs.lrc",".cn.lrc",".translated.lrc",".zh.txt")
-                .firstNotNullOfOrNull{files[stem+it]}
+            val file=translatedSide(files,t.file)
             file?.let{contentResolver.openInputStream(it)?.use{f->decodeText(f.bounded(1024*1024))}}
         }
     }.getOrNull()
-    completeRefrains(if(local.isNullOrBlank())original else joinChinese(original,parseSide(local)))
+    completeRefrains(if(local.isNullOrBlank())original else if(parseSide(local).any(::existingChinese))
+        parseLrc(translatedEdition(t.lyrics,local)) else joinChinese(original,parseSide(local)))
 }
 suspend fun Lingxi.importChinese(t:Track,uri:Uri)=withContext(Dispatchers.IO){
     val text=contentResolver.openInputStream(uri)!!.use{decodeText(it.bounded(1024*1024))}
@@ -45,6 +60,7 @@ suspend fun Lingxi.importChinese(t:Track,uri:Uri)=withContext(Dispatchers.IO){
     count
 }
 suspend fun Lingxi.translateSong(t:Track,lines:List<Line>,position:Long,emit:(String,String)->Unit,notice:(String)->Unit){
+    if(lines.any(::existingChinese)){notice("已有中文译文，保留原译");return}
     val jp=japaneseSong(lines)
     val first=lyricIndex(lines,position).coerceAtLeast(0)
     val jobs=(lines.drop(first)+lines.take(first)).mapNotNull{line->
@@ -52,7 +68,7 @@ suspend fun Lingxi.translateSong(t:Track,lines:List<Line>,position:Long,emit:(St
         val src=line.text.substringBefore('\n')
         if(src.length>1500)null else src to lang
     }.distinctBy{it.first}
-    if(jobs.isEmpty()){notice("未检测到需要翻译的英日文");return}
+    if(jobs.isEmpty()){notice("未检测到需要翻译的外文");return}
     val file=File(cacheDir,"zh-"+UUID.nameUUIDFromBytes((t.id+t.lyrics).toByteArray())+".json")
     val cache=withContext(Dispatchers.IO){runCatching{JSONObject(file.readText())}.getOrDefault(JSONObject())}
     val missing=jobs.filter{(src,_)->
@@ -73,7 +89,7 @@ suspend fun Lingxi.translateSong(t:Track,lines:List<Line>,position:Long,emit:(St
                     val options=TranslatorOptions.Builder().setSourceLanguage(lang).setTargetLanguage(TranslateLanguage.CHINESE).build()
                     engine=Translation.getClient(options)
                     val model=engine
-                    notice("正在准备"+(if(lang=="ja")"日语" else "英语")+"与中文模型")
+                    notice("正在准备"+(when(lang){"ja"->"日语";"ko"->"韩语";else->"英语"})+"与中文模型")
                     val conditions=DownloadConditions.Builder().apply{if(prefs.getBoolean("wifiTranslation",true))requireWifi()}.build()
                     val ready=try{withTimeoutOrNull(90000){model.downloadModelIfNeeded(conditions).resultOnDevice();true}}catch(e:Throwable){model.close();throw e}
                     if(ready!=true){model.close();unavailable+=lang;continue}

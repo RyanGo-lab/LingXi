@@ -1,6 +1,7 @@
 package app.lingxi
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.os.Handler
 import androidx.media3.common.*
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -14,7 +15,8 @@ import java.util.concurrent.Semaphore
 import kotlin.math.*
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-class SoundFactory(context:Context):DefaultRenderersFactory(context){
+class SoundFactory(context:Context,private val deck:PlaybackDeck=PlaybackDeck()):DefaultRenderersFactory(context){
+ init{setEnableDecoderFallback(true)}
  override fun buildAudioRenderers(
     context:Context,
     extensionRendererMode:Int,
@@ -25,47 +27,131 @@ class SoundFactory(context:Context):DefaultRenderersFactory(context){
     eventListener:AudioRendererEventListener,
     out:ArrayList<Renderer>
  ){
+    out.add(FlacRenderer(eventHandler,eventListener,audioSink))
     out.add(AlacAudioRenderer(eventHandler,eventListener,audioSink))
     super.buildAudioRenderers(context,extensionRendererMode,mediaCodecSelector,enableDecoderFallback,audioSink,eventHandler,eventListener,out)
  }
  override fun buildAudioSink(context:Context,enableFloatOutput:Boolean,enableAudioTrackPlaybackParams:Boolean):AudioSink {
-    // Keep float output disabled so MediaCodecAudioRenderer does not request KEY_PCM_ENCODING=PCM_FLOAT
-    // from vendor decoders (e.g. Samsung c2.sec.flac.decoder) and AudioTrack uses stable PCM_16BIT
-    // under Dolby speaker pipelines. Studio DSP still runs in full Float32/Double precision internally.
-    val output=DefaultAudioSink.Builder(context).setEnableFloatOutput(false).build()
+    val output=DefaultAudioSink.Builder(context).setEnableFloatOutput(true)
+        .setAudioTrackProvider { cfg, attrs, id ->
+            DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(cfg,attrs,id).also{deck.attach(it)}
+        }.build()
     return object:ForwardingAudioSink(output){
         var rate=0;var channels=0;var encoding=0
         private var streamOffset=0L
         private var professional=false
+        private var transform=false
+        private var floating=false
+        private val quantizer=Quantizer()
+        // Do not force vendor codecs into optional float decoding in Auto.
+        override fun getFormatSupport(format:Format):Int{
+            if(format.sampleMimeType==MimeTypes.AUDIO_RAW && format.pcmEncoding==C.ENCODING_PCM_FLOAT &&
+                (OutputPolicy.mode!=Precision.FLOAT || OutputPolicy.recovery || !OutputPolicy.normalSpeed))
+                return AudioSink.SINK_FORMAT_SUPPORTED_WITH_TRANSCODING
+            return super.getFormatSupport(format)
+        }
+        private val plan=ListeningPlan()
+        private var meter:Comfort?=null
+        private var epoch=-1
+        private var lastGain=0.0
         private var chain:FilterBank?=null
         private var stage:StereoStage?=null
         private var converted=ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
+        private var resampler:SpeakerRate?=null
+        private var sinkData=converted
+        private var sinkPts=0L
+        private var lastEnd=0L
+        private var bridge:ByteBuffer?=null
+        private var bridgePts=0L
+        private fun finishBridge():Boolean{
+            val tail=bridge?:return true
+            if(tail.hasRemaining() && !super.handleBuffer(tail,bridgePts,1))return false
+            bridge=null
+            return true
+        }
+        private var lastConfig=Eq()
+        private var lastRoute=ListeningRoute()
+        private var draining=false
+        private var drained=false
         private var pending=false
         private var offered=false
+        // Only preconvert for an unambiguous 48 kHz path. Never upsample CD
+        // sources over Bluetooth, or assume the final radio codec from this rate.
+        private fun useMixerRate():Boolean{
+            if(!professional || !floating || OutputPolicy.mode!=Precision.AUTO ||
+                Studio.eq.musicStyle==null || !SpeakerRate.supported(rate))return false
+            return runCatching{
+                val manager=context.getSystemService(android.media.AudioManager::class.java)
+                val devices=manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                if(manager.getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)!="48000")return@runCatching false
+                val other=devices.filterNot{it.type in localTypes}
+                if(other.isEmpty())return@runCatching devices.any{it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}
+                val target=other.singleOrNull()?:return@runCatching false
+                val bluetooth=target.type==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    (android.os.Build.VERSION.SDK_INT>=31 &&
+                        (target.type==AudioDeviceInfo.TYPE_BLE_HEADSET || target.type==AudioDeviceInfo.TYPE_BLE_SPEAKER))
+                bluetooth && BluetoothProfiles.convertTo48(rate,target.sampleRates,
+                    android.media.AudioTrack.getNativeOutputSampleRate(android.media.AudioManager.STREAM_MUSIC),
+                    cabinetFor(target.productName.toString())==Cabinet.AURA4)
+            }.getOrDefault(false)
+        }
+        private val localTypes=setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,AudioDeviceInfo.TYPE_TELEPHONY)
         private fun pipeline(input:ByteBuffer,pts:Long,count:Int):Boolean{
             if(!pending){
                 val bps=bytesPerSample(encoding)
-                val cfg=Studio.eq
-                val dsp=chain?:FilterBank(rate,channels).also{chain=it}
-                dsp.configure(cfg,Studio.replayDb)
+                val live=deck.live
+                val route=when{
+                    live->AudioPath.effectiveRoute()
+                    deck.retired->lastRoute
+                    else->AudioPath.effectiveRoute(deck.previewBound)
+                }
+                val eq=if(live)Studio.eq else deck.previewEq?:Studio.eq
+                val cfg=if(deck.retired)lastConfig else plan.resolve(eq,route)
+                if(!deck.retired)lastGain=if(live)Studio.replayDb else deck.previewGain
+                if(!deck.retired && epoch!=Studio.songEpoch){meter=null;epoch=Studio.songEpoch}
+                val adapt=live && professional && cfg.replay==1 && Studio.fallback && cfg.style!="instrument"
+                if(adapt && meter==null)meter=Comfort(rate,channels)
+                val auto=meter
+                val dsp=if(professional)chain?:FilterBank(rate,channels).also{chain=it} else null
+                dsp?.configure(cfg,lastGain)
                 val start=input.position()
                 val end=input.limit()
-                val destSize=(end-start)/bps*4
+                val destSize=(end-start)/bps*8
                 if(converted.capacity()<destSize)converted=ByteBuffer.allocateDirect(max(262144,destSize)).order(ByteOrder.nativeOrder())
                 converted.clear()
-                if(Monitor.visible)Monitor.offer(input,start,end,pts-streamOffset,rate,channels,encoding)
-                val view=input.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                if(live && Monitor.visible)Monitor.offer(input,start,end,pts-streamOffset,rate,channels,encoding)
+                // Restore the input view for Media3 when the sink applies backpressure.
+                val originalOrder=input.order()
+                val view=input.order(ByteOrder.LITTLE_ENDIAN)
                 var channel=0
                 while(view.remaining()>=bps){
-                    converted.putFloat(dsp.process(pcmSample(view,encoding),channel))
-                    channel=(channel+1)%channels
+                    // Preserve all signed PCM32 bits through gain, filters and the ramp.
+                    val rawSample=if(encoding==C.ENCODING_PCM_32BIT || encoding==C.ENCODING_PCM_32BIT_BIG_ENDIAN){
+                        val raw=view.int
+                        val v=if(encoding==C.ENCODING_PCM_32BIT)raw else Integer.reverseBytes(raw)
+                        v/2147483648.0
+                    }else pcmSample(view,encoding).toDouble()
+                    val v=auto?.process(rawSample,channel,adapt)?:rawSample
+                    converted.putDouble(dsp?.precise(v,channel)?:v)
+                    if(++channel==channels)channel=0
                 }
+                input.position(start);input.order(originalOrder)
                 converted.flip()
-                if(stage==null)stage=StereoStage(rate,channels)
-                stage?.render(converted,cfg)
+                val src=resampler
+                sinkPts=pts-(src?.delayUs?:0L)
+                lastEnd=pts+converted.remaining().toLong()*1_000_000L/(8*channels*rate)
+                sinkData=src?.run(converted)?:converted
+                if(professional){
+                    if(stage==null)stage=StereoStage(if(src==null)rate else SpeakerRate.output,channels)
+                    lastConfig=cfg;lastRoute=route
+                    stage?.render(sinkData,cfg,route,live,true)
+                    if(live)OutputPolicy.autoDb=auto?.db?:0.0
+                }
+                quantizer.output(sinkData,floating)
                 pending=true
             }
-            val done=super.handleBuffer(converted,pts,count)
+            val done=!sinkData.hasRemaining() || super.handleBuffer(sinkData,sinkPts,count)
             if(done){input.position(input.limit());pending=false}
             return done
         }
@@ -74,24 +160,56 @@ class SoundFactory(context:Context):DefaultRenderersFactory(context){
             super.setOutputStreamOffsetUs(outputStreamOffsetUs)
         }
         override fun configure(inputFormat:Format,specifiedBufferSize:Int,outputChannels:IntArray?){
+            val oldChannels=channels
+            val continuous=!drained && !draining && !pending &&
+                channels==inputFormat.channelCount && rate==inputFormat.sampleRate
             channels=inputFormat.channelCount;rate=inputFormat.sampleRate
             encoding=if(inputFormat.sampleMimeType=="audio/raw") inputFormat.pcmEncoding else 0
             professional=Studio.enabled && rate>0 && channels in 1..2 && bytesPerSample(encoding)>0
-            val sinkFormat=if(professional)inputFormat.buildUpon().setPcmEncoding(C.ENCODING_PCM_FLOAT).build() else inputFormat
-            super.configure(sinkFormat,if(professional)0 else specifiedBufferSize,outputChannels)
-            Studio.active=professional
-            pending=false;offered=false;stage=null;chain=null
-            Monitor.format=if(encoding==0)"无 PCM 数据" else "$rate Hz · $channels 声道 · "+when(encoding){
+            val high=bytesPerSample(encoding)>2
+            val trim=inputFormat.encoderDelay>0 || inputFormat.encoderPadding>0
+            floating=encoding!=0 && OutputPolicy.useFloat(high,professional,trim,channels)
+            transform=rate>0 && channels>0 && bytesPerSample(encoding)>0 && (professional || high || floating)
+            val previous=resampler
+            resampler=if(!useMixerRate())null else if(continuous && previous!=null)previous else SpeakerRate(rate,channels,true)
+            // Media3 can replace the source format without an EOS callback.
+            // Preserve the previous FIR tail across compatible 48 kHz output.
+            if(previous!=null && previous!==resampler && !draining && !drained && !pending &&
+                previous.delayUs>0L && oldChannels==channels && floating &&
+                (resampler!=null || rate==SpeakerRate.output)){
+                bridgePts=lastEnd-previous.delayUs
+                val tail=previous.run(null,true)
+                stage?.render(tail,lastConfig,lastRoute,deck.live,true)
+                quantizer.output(tail,true)
+                bridge=tail
+            }
+            draining=false;drained=false
+            val sinkFormat=if(transform)inputFormat.buildUpon().setSampleRate(
+                if(resampler!=null)SpeakerRate.output else rate).setPcmEncoding(
+                if(floating)C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT).build() else inputFormat
+            super.configure(sinkFormat,if(transform)0 else specifiedBufferSize,outputChannels)
+            val note=when{
+                resampler!=null->"64 位调音 · 混音前重采样 48 kHz"
+                floating->if(professional)"64 位调音 · 浮点输出" else "原音 · 浮点输出"
+                transform->"TPDF 降位"+when{trim->" · 首尾修剪"; !OutputPolicy.normalSpeed->" · 变速";else->" · 兼容输出"}
+                else->"原音 · 跳过调音"
+            }
+            meter=null
+            pending=false;offered=false
+            if(!continuous || previous!==resampler || !professional){stage=null;chain=null}
+            val format=if(encoding==0)"无 PCM 数据" else "$rate Hz · $channels 声道 · "+when(encoding){
                 C.ENCODING_PCM_16BIT,C.ENCODING_PCM_16BIT_BIG_ENDIAN->"16 bit"
                 C.ENCODING_PCM_24BIT,C.ENCODING_PCM_24BIT_BIG_ENDIAN->"24 bit"
                 C.ENCODING_PCM_32BIT,C.ENCODING_PCM_32BIT_BIG_ENDIAN->"32 bit"
                 C.ENCODING_PCM_FLOAT->"Float32"
                 else->"精度未知"
             }
+            deck.describe(rate,format,note,professional)
         }
         override fun handleBuffer(buffer:ByteBuffer,presentationTimeUs:Long,encodedAccessUnitCount:Int):Boolean{
-            if(professional)return pipeline(buffer,presentationTimeUs,encodedAccessUnitCount)
-            if(!offered && buffer.hasRemaining() && rate>0 && channels>0 && Monitor.visible){
+            if(!finishBridge())return false
+            if(transform)return pipeline(buffer,presentationTimeUs,encodedAccessUnitCount)
+            if(deck.live && !offered && buffer.hasRemaining() && rate>0 && channels>0 && Monitor.visible){
                 Monitor.offer(buffer,buffer.position(),buffer.limit(),presentationTimeUs-streamOffset,rate,channels,encoding)
                 offered=true
             }
@@ -99,8 +217,24 @@ class SoundFactory(context:Context):DefaultRenderersFactory(context){
             if(ok)offered=false
             return ok
         }
-        override fun flush(){pending=false;offered=false;stage=null;chain=null;Monitor.clear();super.flush()}
-        override fun reset(){pending=false;offered=false;stage=null;chain=null;Studio.active=false;Monitor.clear();super.reset()}
+        override fun playToEndOfStream(){
+            if(!finishBridge())return
+            val src=resampler
+            if(src!=null && !drained && !pending){
+                if(!draining){
+                    sinkPts=lastEnd-src.delayUs
+                    sinkData=src.run(null,true)
+                    stage?.render(sinkData,lastConfig,lastRoute,deck.live,true)
+                    quantizer.output(sinkData,floating)
+                    draining=true
+                }
+                if(sinkData.hasRemaining() && !super.handleBuffer(sinkData,sinkPts,1))return
+                drained=true
+            }
+            super.playToEndOfStream()
+        }
+        override fun flush(){bridge=null;resampler?.clear();drained=false;draining=false;pending=false;offered=false;stage=null;chain=null;meter=null;if(deck.live)Monitor.clear();super.flush()}
+        override fun reset(){bridge=null;resampler=null;draining=false;drained=false;pending=false;offered=false;stage=null;chain=null;meter=null;if(deck.live){Studio.active=false;Monitor.clear()};super.reset()}
     }
  }
 }
@@ -133,6 +267,12 @@ fun pcmSample(b:ByteBuffer,enc:Int):Float{
 // Single producer (renderer), single consumer (FFT). Dropping visual data never blocks playback.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object Monitor {
+    val graphRate=androidx.compose.runtime.mutableIntStateOf(48000)
+    @Volatile var sampleRate=48000
+        set(value){
+            field=value
+            if(graphRate.intValue!=value)graphRate.intValue=value
+        }
  @Volatile var visible=false
  @Volatile var format="等待解码"
  private class Block {

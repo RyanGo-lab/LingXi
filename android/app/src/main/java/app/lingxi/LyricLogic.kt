@@ -27,6 +27,7 @@ fun languageOf(text:String,japanese:Boolean=false):String?{
     val s=text.substringBefore('\n').trim()
     if(s.isEmpty() || credits.containsMatchIn(s))return null
     if(s.any{it.kana()})return "ja"
+    if(s.any{it in '가'..'힣'})return "ko"
     if(s.any{it.han()})return if(japanese)"ja" else null
     if(s.count{it.lowercaseChar() in 'a'..'z'}>=1)return "en"
     return null

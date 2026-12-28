@@ -35,14 +35,15 @@ import kotlin.math.*
 import org.json.JSONArray
 import java.net.SocketTimeoutException
 
-class NetworkStatus(val code:Int):java.io.IOException()
+class NetworkStatus(val code:Int,val source:String="",val retryMs:Long=0L):java.io.IOException()
 data class Hit(val song:String,val artist:String,val album:String,val duration:Long,val words:String,val synced:Boolean,val source:String="LRCLIB",val page:Long=0,val lastCue:Long=-1,val cues:Int=0){
     internal val coverage by lazy{app.lingxi.coverage(words)}
 }
 fun ranked(hits:List<Hit>,title:String,artist:String,length:Long):List<Hit>{
     return hits.filter{it.words.isNotBlank()}.distinctBy{listOf(it.song,it.artist,it.duration,it.words,it.source)}.map{it to it.matchFor(title,artist,length)}
        .sortedWith(compareByDescending<Pair<Hit,Fit>>{it.second.safe}
-           .thenByDescending{it.second.score+(if(it.first.synced)4 else 0)}
+           .thenByDescending{it.second.score+(if(it.first.synced)4 else 0)+
+               (if(it.second.safe && it.first.coverage.bilingual)5 else 0)}
            .thenByDescending{it.second.safe && it.first.coverage.bilingual}
            .thenBy{if(it.second.gap<0)Long.MAX_VALUE else it.second.gap})
        .map{it.first}.distinctBy{it.words}.take(12)
@@ -144,6 +145,8 @@ private fun Lingxi.checkSong(t:Track):Report{
         }
     }
     val lastNote=app.scraper.note(t.id)
+    val reviewState by app.scraper.state.collectAsState()
+    if(t.id in reviewState.review && !reviewState.running)TextButton(onClick={app.scraper.reviewed(t.id);ui.sheet=""}){Text("已核对，从待核对移除")}
     if(lastNote.isNotEmpty())Text("上次一键刮削 · "+lastNote,color=Mist,fontSize=13.sp,lineHeight=20.sp,modifier=Modifier.padding(vertical=8.dp))
     if(t.lyrics.isBlank()){
         if(r.local.isNotBlank())Option("使用本地歌词","只填入曲库缺项",I.Lyrics){

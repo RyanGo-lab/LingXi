@@ -301,7 +301,7 @@ class EleventhTest {
         assertTrue(isOfficialRelease(official))
         assertEquals(listOf(official.image), official.artLinks())
         assertEquals(listOf("JP", "US"), itunesCountries("鏡面の波", "YURiKA"))
-        assertEquals(listOf("TW", "US", "JP"), itunesCountries("晴天", "周杰伦"))
+        assertEquals(listOf("CN", "TW", "US", "JP"), itunesCountries("晴天", "周杰伦"))
         assertEquals(listOf("US", "JP"), itunesCountries("Weight of the World", "YoRHa"))
 
         val ranked = rankRecordings(listOf(lrcMatch, compilation, official), "晴天", "周杰伦", 269000)

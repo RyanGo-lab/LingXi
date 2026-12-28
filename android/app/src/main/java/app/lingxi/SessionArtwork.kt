@@ -40,10 +40,11 @@ internal fun sessionJpeg(stem:String):ByteArray? {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal class SessionArtwork(private val player:Player,private val db:Library,private val scope:CoroutineScope){
+internal class SessionArtwork(private val player:Player,private val db:Library,private val scope:CoroutineScope,private val details:()->Boolean={true}){
     private var watch:Job?=null
     private var lastId:String?=null
     private var lastIndex=-1
+    fun cancel(){watch?.cancel()}
     fun follow(id:String?){
         watch?.cancel()
         watch=scope.launch{
@@ -61,9 +62,11 @@ internal class SessionArtwork(private val player:Player,private val db:Library,p
             if(id==null)return@launch
             db.nowCard(id.substringBefore('/')).distinctUntilChanged().collectLatest{card->
                 if(card==null)return@collectLatest
-                val bytes=withContext(Dispatchers.IO){sessionJpeg(card.cover)}
+                val full=details()
+                val bytes=if(full)withContext(Dispatchers.IO){sessionJpeg(card.cover)} else null
                 val item=player.currentMediaItem?.takeIf{it.mediaId==id}?:return@collectLatest
-                val metadata=item.mediaMetadata.buildUpon().setTitle(card.title).setArtist(card.artist)
+                val metadata=if(!full)MediaMetadata.Builder().setTitle("聆汐").setArtist("本地播放").build()
+                    else item.mediaMetadata.buildUpon().setTitle(card.title).setArtist(card.artist)
                     .setAlbumTitle(card.album).setArtworkData(bytes,if(bytes==null)null else MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
                 if(metadata!=item.mediaMetadata){
                     val index=player.currentMediaItemIndex

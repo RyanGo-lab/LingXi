@@ -35,13 +35,20 @@ import kotlin.math.*
 
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.enableEdgeToEdge
 import androidx.media3.session.SessionToken
 import androidx.window.layout.*
 
 class MainActivity:ComponentActivity(){
+ internal var widgetRequest by mutableStateOf<String?>(null)
+ override fun onNewIntent(intent:android.content.Intent){
+    super.onNewIntent(intent)
+    widgetRequest=intent.action
+ }
  override fun onCreate(savedInstanceState:Bundle?){
     super.onCreate(savedInstanceState)
+    if(savedInstanceState==null)widgetRequest=intent.action
     Appearance.mode=(application as Lingxi).prefs.getInt("appearance",0).coerceIn(0,2)
     enableEdgeToEdge()
     if(Build.VERSION.SDK_INT>=29){
@@ -49,17 +56,32 @@ class MainActivity:ComponentActivity(){
         window.isNavigationBarContrastEnforced=false
     }
     window.addOnFrameMetricsAvailableListener(Diagnostics.listener,Handler(Looper.getMainLooper()))
-    val future=MediaController.Builder(this,SessionToken(this,ComponentName(this,Playback::class.java))).buildAsync()
-    future.addListener({
-        if(!isDestroyed){
-            val controller=future.get()
+    var releaseController:()->Unit={}
+    fun connect(attempt:Int){
+        val future=MediaController.Builder(this,SessionToken(this,ComponentName(this,Playback::class.java))).buildAsync()
+        releaseController={MediaController.releaseFuture(future)}
+        future.addListener({
+            if(isDestroyed || isFinishing)return@addListener
+            val controller=try{future.get()}catch(e:Exception){
+                if(attempt<2){
+                    lifecycleScope.launch{delay(350L*(attempt+1));if(!isFinishing && !isDestroyed)connect(attempt+1)}
+                }else{
+                    setContent{
+                        Box(Modifier.fillMaxSize().background(Ice),contentAlignment=Alignment.Center){
+                            Button(onClick={recreate()}){Text("连接播放服务失败，点此重试")}
+                        }
+                    }
+                }
+                return@addListener
+            }
             setContent {MaterialTheme(colorScheme=if(Appearance.night)darkColorScheme(primary=Blue,onPrimary=Depth,onSurface=Ink,background=Depth,surface=Snow,surfaceVariant=Color(0xff1d3856),secondaryContainer=Color(0xff203f60),onSecondaryContainer=Blue,outline=Mist.copy(.6f)) else lightColorScheme(primary=Blue,onSurface=Ink,secondaryContainer=Color(0xffcdddff),onSecondaryContainer=Blue,surface=Snow,surfaceVariant=Color(0xffdce5fc),outline=Mist.copy(.5f))){
                 Root(application as Lingxi,controller)
             }}
-        }
-    },mainExecutor)
+        },mainExecutor)
+    }
+    connect(0)
     lifecycle.addObserver(object:androidx.lifecycle.DefaultLifecycleObserver{
-        override fun onDestroy(owner:androidx.lifecycle.LifecycleOwner){window.removeOnFrameMetricsAvailableListener(Diagnostics.listener);MediaController.releaseFuture(future)}
+        override fun onDestroy(owner:androidx.lifecycle.LifecycleOwner){window.removeOnFrameMetricsAvailableListener(Diagnostics.listener);releaseController()}
     })
  }
  override fun onStart(){super.onStart();Monitor.visible=true}
@@ -197,7 +219,7 @@ class Ui(val app:Lingxi,val p:MediaController){
     follow=prefs.getBoolean("follow"+on,false)
     gain=prefs.getFloat("gain"+on,1f);theme=prefs.getInt("theme"+on,0)
  }
- fun like(t:Track){react();app.scope.launch{app.db.like(t.id)}}
+ fun like(t:Track){react();app.scope.launch{app.db.like(t.id);Tide.update(app)}}
  fun more(t:Track){target=t;sheet="more"}
 }
 
@@ -205,6 +227,17 @@ class Ui(val app:Lingxi,val p:MediaController){
  val ui=remember{Ui(app,p)}
  val scope=rememberCoroutineScope()
  val activity=LocalContext.current as MainActivity
+ LaunchedEffect(activity.widgetRequest){
+    when(activity.widgetRequest){
+        Tide.QUEUE->{ui.zen=false;ui.sheet="queue"}
+        Tide.OPEN->{
+            val waiting=app.prefs.getString("queue","[]")?.let{it.length>2}==true
+            if(waiting && ui.p.mediaItemCount==0)withTimeoutOrNull(3000){while(ui.p.mediaItemCount==0)delay(50)}
+            ui.navigate(if(ui.p.mediaItemCount>0)"play" else "library")
+        }
+    }
+    activity.widgetRequest=null
+ }
  val density=LocalDensity.current
  val window=activity.window
  LaunchedEffect(window){if(Build.VERSION.SDK_INT>=30)window.attributes=window.attributes.apply{layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS}}

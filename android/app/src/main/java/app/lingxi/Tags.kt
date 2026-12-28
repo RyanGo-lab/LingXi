@@ -220,13 +220,18 @@ object Mp3Tag {
 }
 
 fun supportsDirectTagWrite(file:String):Boolean =
-    file.endsWith(".flac",true) || file.endsWith(".mp3",true)
+    file.endsWith(".flac",true) || file.endsWith(".mp3",true) || file.endsWith(".m4a",true) || file.endsWith(".alac",true)
 
-fun writeTagsChecked(fileName:String,input:InputStream,target:File,updates:Map<String,String>,picture:ByteArray?){
+internal fun writeTagsChecked(source:File,target:File,updates:Map<String,String>,picture:ByteArray?){
+    val header=ByteArray(12)
+    source.inputStream().use{DataInputStream(it).readFully(header)}
+    val magic=String(header,Charsets.ISO_8859_1)
     when{
-        fileName.endsWith(".flac",true)->Flac.copyChecked(input,target,updates,picture)
-        fileName.endsWith(".mp3",true)->Mp3Tag.copyChecked(input,target,updates,picture)
-        else->error("暂不支持直接写入该音频格式")
+        magic.startsWith("fLaC")->source.inputStream().buffered().use{Flac.copyChecked(it,target,updates,picture)}
+        magic.startsWith("ftyp",4)->Mp4Tags.copyChecked(source,target,updates,picture)
+        magic.startsWith("ID3") || (header[0].toInt()==-1 && (header[1].toInt() and 0xe6)==0xe2)->
+            source.inputStream().buffered().use{Mp3Tag.copyChecked(it,target,updates,picture)}
+        else->throw UnsupportedContainer()
     }
 }
 fun id3Lyrics(input:InputStream):String{

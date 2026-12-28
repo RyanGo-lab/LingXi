@@ -1,0 +1,4 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@android:anim/accelerate_decelerate_interpolator">
+    <scale android:fromXScale="1" android:toXScale="1.055" android:fromYScale="1" android:toYScale="0.94" android:pivotX="60%" android:pivotY="48%" android:duration="235" android:repeatMode="reverse" android:repeatCount="1"/>
+    <rotate android:fromDegrees="0" android:toDegrees="-4" android:pivotX="60%" android:pivotY="48%" android:duration="235" android:repeatMode="reverse" android:repeatCount="1"/>
+</set>

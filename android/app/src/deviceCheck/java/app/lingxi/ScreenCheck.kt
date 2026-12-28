@@ -229,7 +229,7 @@ abstract class ConsoleFixture{
             frame("chooser")
             assertEquals(held,Studio.eq.bands[1].gain,0.0)
             gesture(325f,1252f)
-            assertEquals("selected voice",profiles[1].setting().withTone(),Studio.eq)
+            assertEquals("selected DJ preset",musicStyles[1].base(),Studio.eq)
             frame("selected")
             ui.exit()
             frame("collapsed")

@@ -10,6 +10,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[34])
 class DualSourceCheck {
+    @Test fun readEditionAndUndoReplacement(){
+        val rows=readItunes("""{"results":[
+          {"trackName":"Example","artistName":"Artist","collectionArtistName":"Various Artists","collectionName":"OST","trackTimeMillis":120000,"artworkUrl100":"https://is1-ssl.mzstatic.com/a/100x100bb.jpg"},
+          {"trackName":"Example","artistName":"Artist","collectionName":"Studio","trackTimeMillis":121000,"artworkUrl100":"https://is1-ssl.mzstatic.com/b/100x100bb.jpg"}
+        ]}""")
+        val top=rankRecordings(rows,"Example","Artist",120000L).first()
+        assertEquals("Studio",top.album)
+        assertTrue(top.image.endsWith("1000x1000bb.jpg"))
+        val old=Track(location="content://sample",file="sample.mp3",title="Example",artist="Artist",cover="wrong")
+        val fixed=old.copy(cover="official",album=top.album)
+        assertEquals(old,fixed.applyChanges(decodeChanges(encodeChanges(diff(old,fixed))),true))
+    }
     @Test fun parallelTrackRetainsOffsetAndSyllables(){
         val raw="[offset:100]\n[00:01.100]<00:01.100>Alpha\n[00:02.100]Beta"
         val row=JSONObject().put("tlyric",JSONObject().put("lyric","[00:01.10]甲\n[00:02]乙"))

@@ -1,0 +1,10 @@
+<resources>
+ <string name="tide_name">聆汐 · 海洋伙伴</string>
+ <string name="tide_empty">聆汐</string>
+ <string name="tide_hint">轻点选择音乐</string>
+ <string name="tide_fav">收藏</string>
+ <string name="tide_prev">上一首</string>
+ <string name="tide_play">播放</string>
+ <string name="tide_next">下一首</string>
+ <string name="tide_queue">播放队列</string>
+</resources>

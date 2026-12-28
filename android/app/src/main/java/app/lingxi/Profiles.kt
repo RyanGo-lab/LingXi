@@ -1,5 +1,7 @@
 package app.lingxi
 
+import kotlin.math.*
+
 internal val eqHz=listOf(31,62,125,250,500,1000,2000,4000,8000,16000)
 internal data class Listening(val name:String,val hint:String,val gain:List<Int>)
 internal val profiles=listOf(
@@ -19,10 +21,28 @@ internal fun Listening.setting():Eq{
     val peak=base.responsePlot().maxOrNull()?:0.0
     return base.copy(preamp=if(peak>.01)-kotlin.math.ceil(peak+.3) else 0.0)
 }
-internal fun Eq.graphic()=bands.size==12 && bands[10].shape==ShapeEQ.LSC && bands[11].shape==ShapeEQ.HSC &&
+internal fun Eq.graphic()=bands.size==12 && bands.all{it.channel==0} && bands[10].shape==ShapeEQ.LSC && bands[11].shape==ShapeEQ.HSC &&
     eqHz.indices.all{bands[it].shape==ShapeEQ.PK && bands[it].hz==eqHz[it].toDouble()}
 internal fun Eq.withTone()=copy(bands=bands+listOf(Band(110.0,0.0,.707,ShapeEQ.LSC),Band(6500.0,0.0,.707,ShapeEQ.HSC)))
 internal fun Eq.adjust(index:Int,gain:Double):Eq{
     if(index<0)return copy(preamp=gain.coerceIn(-24.0,6.0))
     return copy(bands=bands.mapIndexed{i,b->if(i==index)b.copy(gain=gain.coerceIn(-12.0,12.0)) else b})
+}
+
+// Log-spaced, constant-Q graphical layouts for the professional editor.
+internal fun isoBands(n:Int):List<Band>{
+    val centers=when(n){
+        10->eqHz.map{it.toDouble()}
+        15->listOf(25,40,63,100,160,250,400,630,1000,1600,2500,4000,6300,10000,16000).map{it.toDouble()}
+        31->listOf(20.0,25.0,31.5,40.0,50.0,63.0,80.0,100.0,125.0,160.0,200.0,250.0,315.0,400.0,
+            500.0,630.0,800.0,1000.0,1250.0,1600.0,2000.0,2500.0,3150.0,4000.0,
+            5000.0,6300.0,8000.0,10000.0,12500.0,16000.0,20000.0)
+        else->{
+            require(n in 5..32)
+            List(n){i->20.0*1000.0.pow(i.toDouble()/(n-1))}
+        }
+    }
+    val ratio=1000.0.pow(1.0/(n-1))
+    val q=when(n){31->4.318;15->2.145;10->1.414;else->sqrt(ratio)/(ratio-1)}
+    return centers.map{Band(it,0.0,q)}
 }

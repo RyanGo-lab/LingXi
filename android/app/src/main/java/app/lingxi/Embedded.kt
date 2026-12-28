@@ -38,6 +38,7 @@ fun imageSample(width:Int,height:Int):Int{
 }
 data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,var bits:Int=0,
  var tags:Map<String,String> = emptyMap(),var duration:Long=0L){
+ private var side=""
  private fun words(s:String){
     val clean=s.trim('\u0000','\uFEFF',' ','\n','\r')
     if(clean.isBlank() || clean.length>TEXT_LIMIT)return
@@ -55,7 +56,18 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
     picture(p.block(p.readInt()),kind==3)
  }
  private fun field(key:String,value:String){
-    when(key.uppercase().replace("_","").replace(" ","")){
+    val tag=key.trim().uppercase(Locale.ROOT)
+    if(value.length<=80 && (tag=="REPLAYGAIN_TRACK_GAIN" || tag=="REPLAYGAIN_TRACK_PEAK" ||
+        tag=="REPLAYGAIN_ALBUM_GAIN" || tag=="REPLAYGAIN_ALBUM_PEAK" ||
+        tag=="R128_TRACK_GAIN" || tag=="R128_ALBUM_GAIN")){
+        tags=tags+(tag to value.trim('\u0000',' ','\uFEFF'))
+        return
+    }
+    val normalized=tag.replace("_","").replace(" ","")
+    if(value.length in 1..512 && normalized in listOf("ARTIST","ALBUM","TITLE","DATE","YEAR","COMPOSER","TRACKNUMBER","MUSICBRAINZALBUMID"))
+        tags=tags+(normalized to value.trim('\u0000',' ','\uFEFF'))
+    when(normalized){
+        "TRANSLATEDLYRICS","LYRICSTRANSLATION","TLYRIC","TRANSLATION","LYRICSZH","LYRICSZH-CN","TLRC","歌词翻译","译文"->if(value.length in 1..180000)side=value
         "LYRICS","LRC","UNSYNCEDLYRICS","UNSYNCLYRICS","UNSYNCHRONIZEDLYRICS","SYNCEDLYRICS","SYNCHRONIZEDLYRICS","USLT","LYRIC","歌词","歌詞"->words(value)
         "METADATABLOCKPICTURE"->runCatching{flacPicture(Base64.getDecoder().decode(value))}
         "COVERART"->runCatching{picture(Base64.getDecoder().decode(value))}
@@ -97,7 +109,7 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
         }
         val ff=if(version==2)0 else frames.readUnsignedShort()
         if(n !in 0..frames.available())break
-        if(id !in listOf("APIC","PIC","USLT","ULT","SYLT","SLT","TXXX","TXX","COMM") || n<3){frames.discard(n.toLong());continue}
+        if(id !in listOf("APIC","PIC","USLT","ULT","SYLT","SLT","TXXX","TXX","COMM","TIT2","TPE1","TALB","TDRC","TYER","TCOM","TRCK") || n<3){frames.discard(n.toLong());continue}
         val src=frames.block(n)
         runCatching{
             val a=if(version==4 && (ff and 2!=0 || flags and 128!=0))deunsync(src) else src
@@ -116,13 +128,20 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
                 return (if(enc==0)decodeText(bytes) else String(bytes,charset)).trimStart('\uFEFF')
             }
             when(id){
+                "TIT2"->field("TITLE",string())
+                "TPE1"->field("ARTIST",string())
+                "TALB"->field("ALBUM",string())
+                "TDRC","TYER"->field("DATE",string())
+                "TCOM"->field("COMPOSER",string())
+                "TRCK"->field("TRACKNUMBER",string())
                 "APIC","PIC"->{
                     if(id=="PIC")i+=3 else while(a[i++].toInt()!=0)Unit
                     val front=a[i++].toInt()==3
                     string();picture(a.copyOfRange(i,a.size),front)
                 }
                 "USLT","ULT","COMM"->{i+=3;val label=string();val s=string()
-                    if(id!="COMM" || s.contains(Regex("""\[\d+:\d+""")))words(s) else field(label,s)}
+                    if(label.uppercase() in listOf("TRANSLATION","TLYRIC","TRANSLATEDLYRICS","译文","歌词翻译"))field(label,s)
+                    else if(id!="COMM" || s.contains(Regex("""\[\d+:\d+""")))words(s) else field(label,s)}
                 "TXXX","TXX"->{val k=string();field(k,string())}
                 else->{
                     i+=3;val ms=a[i++].toInt()==2;i++;string()
@@ -141,6 +160,7 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
  private fun mp4(d:DataInputStream){
     fun atoms(total:Long,depth:Int,parent:String){
         require(depth<=10)
+        var freeformKey=""
         var left=total
         while(left>=8){
             val size=d.readInt().toLong() and 0xffffffffL
@@ -151,7 +171,10 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
                 1L->d.readLong()-16L
                 else->size-8L
             }
-            if(len<0 || len>left-header)return
+            if(len<0 || len>left-header){
+                if(depth>0 && left>=header)d.discard(left-header)
+                return
+            }
             left-=len+header
             when{
                 key=="mvhd" && len>=20L->{
@@ -171,7 +194,26 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
                         d.discard(len-32L)
                     }else d.discard(len-4L)
                 }
-                key=="meta" && len>=4->{d.discard(4);atoms(len-4,depth+1,key)}
+                key=="----" && parent=="ilst"->atoms(len,depth+1,key)
+                key=="name" && parent=="----" && len in 5L..128L->{
+                    d.discard(4)
+                    freeformKey=String(d.block(len.toInt()-4),Charsets.UTF_8)
+                }
+                key=="data" && parent=="----" && len in 9L..180008L->{
+                    val type=d.readInt();d.readInt()
+                    val bytes=d.block(len.toInt()-8)
+                    if(type==1)
+                        field(freeformKey,String(bytes,Charsets.UTF_8))
+                }
+                key=="meta" && len>=4->{
+                    // QuickTime puts hdlr directly in meta. ISO full boxes have flags first.
+                    d.mark(4)
+                    val flags=d.readInt()
+                    if(flags.toLong() in 8L..len){
+                        d.reset()
+                        atoms(len,depth+1,key)
+                    }else atoms(len-4,depth+1,key)
+                }
                 key=="stsd" && len>=8->{d.discard(8);atoms(len-8,depth+1,key)}
                 key=="alac" && parent=="stsd" && len>=28->{d.discard(28);atoms(len-28,depth+1,key)}
                 key=="alac" && parent=="alac" && len in 24L..64L->{
@@ -234,15 +276,17 @@ data class Embedded(var lyrics:String="",var art:ByteArray?=null,var rate:Int=0,
             start.startsWith("ID3")->id3(d)
             start.startsWith("OggS")->ogg(d)
             start.endsWith("ftyp")->mp4(d)
+            start.startsWith("FORM") || start.startsWith(".snd")->AiffPcm.read(d).let{rate=it.hz;bits=it.bits;duration=it.duration}
             else->recognized=false
         }
     }.onFailure{incomplete=true}
+    if(side.isNotBlank() && lyrics.isNotBlank())lyrics=parallelChinese(lyrics,side)
     return this
  }
 }
 fun audioBadge(file:String,bits:String,rate:String):String {
  val type=file.substringAfterLast('.',"").uppercase(Locale.ROOT).takeIf{it.matches(Regex("[A-Z0-9]{2,6}"))}?:return ""
  val b=bits.toIntOrNull()?:0;val r=rate.toIntOrNull()?:0
- val high=type in listOf("FLAC","WAV","WAVE","ALAC","AIFF","AIF","APE") && b>=24 && r>=88200
+ val high=type in listOf("FLAC","WAV","WAVE","ALAC","AIFF","AIF","AIFC","AU","SND","APE") && b>=24 && r>=88200
  return (if(high)"Hi-Res  ·  " else "")+type
 }

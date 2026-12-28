@@ -84,8 +84,17 @@ fun lyricIndex(lines:List<Line>,time:Long):Int{
  val k=lines.binarySearchBy(time){it.ms}
  return if(k>=0)k else -k-2
 }
+private val trackNumberPrefix=Regex("""(?i)^(?:(?:cd|disc)\s*\d+\s*[-_. ]\s*)?(?:\d{1,3}\s*[-.、_]\s+|\d{2,3}[._、](?!\d)|0\d\s*-\s*(?=.+\s+-\s+)|0\d\s+(?=.+\s+-\s+))""")
+private val videoSuffix=Regex("""(?i)\s*[\[【(（]\s*(?:(?:official\s+)?(?:music\s+video|lyric\s+video|mv|audio|video)|官方(?:版|高清)?(?:MV|音乐录像带)|高清MV|1080p|2160p|4K)\s*[\]】)）]\s*$""")
+internal fun trackStem(raw:String):String{
+    val title=cleanTitle(trimVideoTags(raw))
+    var text=title.replaceFirst(trackNumberPrefix,"")
+    repeat(3){text=text.replace(videoSuffix,"").trim()}
+    return text.ifBlank{title}
+}
 fun identify(name:String):Pair<String,String>{
-    val cleaned=cleanTitle(name.substringBeforeLast('.'))
+    val cleaned=trackStem(name.substringBeforeLast('.'))
+    videoName(cleaned)?.let{return it}
     val m=Regex("""^(.*?)《(.+?)》(.*)$""").find(cleaned)
     if(m!=null){
         val prefix=m.groupValues[1].trim(' ','-')
@@ -96,7 +105,12 @@ fun identify(name:String):Pair<String,String>{
     }
     if(m!=null)return (m.groupValues[2]+" "+m.groupValues[3].trim()).trim() to m.groupValues[1].trim(' ','-')
     val parts=cleaned.split(Regex("""\s+-\s+|[—－]"""),limit=2)
-    return if(parts.size==2)parts[1] to parts[0] else cleaned to ""
+    if(parts.size==2)return parts[1].trim() to parts[0].trim()
+    // Don't split hyphenated Western names, numeric titles, or version labels.
+    val compact=Regex("""^([\p{IsHan}、·]{2,18})\s*[-_]\s*([\p{IsHan}].*)$""").matchEntire(cleaned)
+    if(compact!=null && !Regex("""^(?:现场|翻唱|伴奏|原版|完整版|纯音乐|女声版|男声版)""").containsMatchIn(compact.groupValues[2]))
+        return compact.groupValues[2] to compact.groupValues[1]
+    return cleaned to ""
 }
 fun clock(ms:Long):String{
     val s=ms.coerceAtLeast(0)/1000

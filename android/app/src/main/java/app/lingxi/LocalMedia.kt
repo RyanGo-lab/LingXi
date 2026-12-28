@@ -11,16 +11,16 @@ import kotlinx.coroutines.*
 fun Track.validArt()=cover.isNotEmpty() && File(cover+"160.jpg").length()>0L && File(cover+"1000.jpg").length()>0L
 
 fun <T> sideLyric(index:Map<String,T>,file:String):T?{
+ return sideStems(file).firstNotNullOfOrNull{stem->
+    listOf(".lrc",".txt",".en.lrc",".ja.lrc",".original.lrc").firstNotNullOfOrNull{index[stem+it]}
+ }
+}
+internal fun sideStems(file:String):List<String>{
  val stem=file.lowercase().substringBeforeLast('.')
- val endings=listOf(".lrc",".zh.lrc",".zh-cn.lrc",".txt")
- endings.firstNotNullOfOrNull{index[stem+it]}?.let{return it}
- val tidy=cleanTitle(stem).replace(Regex("""^\d{1,3}[.、_-]\s+"""),"").trim()
- if(tidy==stem || tidy.isBlank())return null
- return endings.firstNotNullOfOrNull{index[tidy+it]}
+ return listOf(stem,trackStem(stem)).filter{it.isNotBlank()}.distinct()
 }
 fun <T> sideArt(index:Map<String,T>,file:String):T?{
- val stem=file.lowercase().substringBeforeLast('.')
- for(n in listOf(stem,"cover","folder","front","album","albumart"))for(e in listOf(".jpg",".jpeg",".png",".webp"))index[n+e]?.let{return it}
+ for(n in sideStems(file)+listOf("cover","folder","front","album","albumart"))for(e in listOf(".jpg",".jpeg",".png",".webp"))index[n+e]?.let{return it}
  return null
 }
 
@@ -36,9 +36,9 @@ fun Lingxi.readLocal(t:Track,u:Uri,m:Tags?,lrc:Uri?,jpg:Uri?,force:Boolean=false
         else ""
     }
  val baseWords=if(force)"" else t.lyrics
- val words=baseWords.ifBlank{raw.lyrics}.ifBlank{
+ val words=if(baseWords.isNotBlank())baseWords else chooseLyrics(raw.lyrics,
     runCatching{lrc?.let{contentResolver.openInputStream(it)?.use{f->decodeText(f.bounded(1024*1024))}}}.getOrNull().orEmpty()
- }
+ )
  fun field(k:Int)=runCatching{m?.extractMetadata(k)?.toIntOrNull()?.takeIf{it>0}?.toString()}.getOrNull()
  val fallbackRate=if(force)"" else t.sampleRate
  val fallbackBits=if(force)"" else t.bits
@@ -59,7 +59,7 @@ internal fun Track.restoredFromLocal(
     metaDuration:Long=0L
 ):Track{
     val (fallbackTitle,fallbackArtist)=identify(file)
-    fun gain(key:String)=local.tags[key]?.trim()?.substringBefore(' ')?.toFloatOrNull()?.takeIf{it.isFinite()}
+    val levels=replayLevels(local.tags)
     val dur=metaDuration.takeIf{it>0L}?:local.duration.takeIf{it>0L}?:duration
     return copy(
         title=cleanTitle(metaTitle.ifBlank{fallbackTitle}),
@@ -76,9 +76,9 @@ internal fun Track.restoredFromLocal(
         rate=metaBitrate.takeIf{it>0}?:rate,
         sampleRate=local.rate,
         bits=local.bits,
-        trackGain=gain("REPLAYGAIN_TRACK_GAIN"),
-        albumGain=gain("REPLAYGAIN_ALBUM_GAIN"),
-        peak=gain("REPLAYGAIN_TRACK_PEAK")
+        trackGain=levels.track,
+        albumGain=levels.album,
+        peak=levels.peak
     )
 }
 
