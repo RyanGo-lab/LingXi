@@ -1,24 +1,22 @@
-<p align="center">
-  <img src="docs/gallery/banner.png" alt="Lingxi · 1.3.0" width="100%">
-</p>
+# Lingxi · 1.3.0
 
 <p align="center"><strong>Put on your headphones. Dive into your own record collection.</strong></p>
 <p align="center">Lingxi is a local music player for Android. Pick a track and watch the light move with it.</p>
 <p align="center"><a href="#listen"><strong>Get started</strong></a>　·　<a href="docs/BUILD.md">Build notes (中文)</a>　·　<a href="README.md">简体中文</a></p>
 
-## New in 1.3.0
-
-Import TXT, CSV, XLSX, M3U and M3U8 playlists and match them to local tracks. Keep missing entries for later. Compare cover and release candidates across four sources, or fill gaps automatically without replacing existing artwork.
-
-Analyze loudness on demand for ReplayGain, control playback from the 4×2 home screen widget and choose what appears on the lock screen. See the [release notes](docs/RELEASES.md) for supported formats and upgrade details.
-
-## Three ways to see the sea
+## Three themes, one local music player
 
 <p align="center">
-<img src="docs/gallery/first-tide.png" width="31%" alt="First Tide" />
-<img src="docs/gallery/shallow.png" width="31%" alt="Shallow Reef" />
-<img src="docs/gallery/deep.png" width="31%" alt="Deep Sea" />
+  <img src="docs/gallery/deep.png" width="31%" alt="Deep Sea · Delfi" />
+  <img src="docs/gallery/shallow.png" width="31%" alt="Shallow Reef" />
+  <img src="docs/gallery/first-tide.png" width="31%" alt="First Tide" />
 </p>
+
+Bass lights the glass beneath Delfi. Sustained notes shift the light underwater. Hide the controls to bring the dolphin to the center without enlarging it.
+
+## Equalizer and playback engine
+
+Start with a vocal, DJ or instrumental preset. Fine-tune the ten-band equalizer, parametric filters, stereo width and preamp. Version 1.3.0 refines resampling and peak protection. Optional full-track loudness analysis works with ReplayGain to smooth volume changes between tracks.
 
 The default **初汐** theme uses a lightweight gradient and fine ripples. Open **设置** and choose **初汐**, **浅海** or **深海** below the companion. In all three themes, tap the full cover to open the player. The companion stays anchored to the glass on Home. Tap or double-tap it for a response, or touch the water to light it up. Bass accents the glass, sustained notes bend the light shafts, and high frequencies catch the coral. Find the visual controls under **设置 → 互动与场景**.
 
@@ -40,7 +38,7 @@ Tap the open water in the companion player to hide the controls. The light on th
   <img src="docs/gallery/record.png" width="31%" alt="Vinyl in the shallows" />
 </p>
 
-The companion keeps its size and moves to the center when controls disappear. Previews use sample tracks and simulated audio features. Lyric search prefers bilingual lyrics for equally matched results. Optional on-device translation fills missing Chinese lines.
+The companion keeps its size and moves to the center when controls disappear. Previews use sample tracks and simulated audio features.
 
 ## A closer listen
 
@@ -52,7 +50,7 @@ The companion keeps its size and moves to the center when controls disappear. Pr
 
 **Rediscover an album.** Browse by folder or tap the sort icon to cycle through ascending, descending and shuffled order. The shuffled list stays in place while you browse.
 
-**Tune by ear.** Start with a preset for vocals, piano or late-night listening. A ten-band equalizer, parametric controls and AutoEQ import are available for finer adjustments.
+**Tune by ear.** Start with a preset for vocals, dance tracks or instrumental music. A ten-band equalizer, parametric controls and AutoEQ import are available for finer adjustments.
 
 **Catch the first syllable.** Preview lyrics by tapping a result, or apply them with the icon on the right. If every line is late by the same amount, align one timed line to shift the whole song.
 
@@ -71,7 +69,7 @@ The companion keeps its size and moves to the center when controls disappear. Pr
 <details>
 <summary><strong>Privacy, artwork and development</strong></summary>
 
-Local playback works offline. Optional lookups send details such as track titles and artist names to external services. Audio files stay on the device. Translation models require a separate download. See [third-party notices](NOTICE.md).
+Local playback works offline. Optional lookups send details such as track titles and artist names to external services. Audio files stay on the device. See [third-party notices](NOTICE.md).
 
 The gallery combines Android UI renders with companions drawn offscreen by the project's OpenGL ES shaders. Track names, artwork and playback states are illustrative.
 
@@ -82,7 +80,3 @@ The [Android app](android/) uses Kotlin, Jetpack Compose, Media3 and Room. Keep 
 ---
 
 <p align="center"><sub>L I N G X I　　／　　1.3.0</sub></p>
-
-### Optional fingerprint lookup
-
-Regular tagging requires no account. Advanced fingerprint lookup can run independently or after ordinary matching for unidentified tracks without artwork. Only fingerprints and durations go to AcoustID. Credentials are encrypted locally using Android Keystore and can be removed in settings.
