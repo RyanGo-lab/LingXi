@@ -58,7 +58,7 @@ The companion keeps its size and moves to the center when controls disappear. Pr
 
 ## Get started
 
-1. [Download the universal 1.3.0 APK](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build21/Lingxi-1.3.0-universal-release.apk) from **Releases**. Build 21 supports Android 9+ on 32-bit and 64-bit ARM and x86. Companions use a lighter Canvas renderer when OpenGL ES 3.0 is unavailable. The app interface is in Chinese.
+1. Download one Android 9+ APK for your device. **[01 · ARM64 phones and tablets (recommended)](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/01-Lingxi-1.3.0-Phone-Tablet-ARM64-64bit.apk)** · [02 · 32-bit ARM phones and tablets](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/02-Lingxi-1.3.0-Older-Phone-ARMv7-32bit.apk) · [03 · x86 and x86_64 Android emulators](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/03-Lingxi-1.3.0-PC-Android-Emulator-x86-32bit-64bit.apk). All three packages offer the same features. Companions use a lighter Canvas renderer when OpenGL ES 3.0 is unavailable. The app interface is in Chinese.
 2. Open **设置 → 曲库管理 → 导入音乐 → 授权文件夹** to grant access to a music folder. Lingxi looks for tracks, matching LRC files and local artwork.
 3. Choose a song and try **伙伴** (companions), **歌词** (lyrics) or **黑胶** (vinyl).
 

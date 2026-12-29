@@ -16,14 +16,30 @@
 
 扩展 FLAC、AIFF、AIFC 和 AU 解码支持，改进队列恢复和蓝牙设备识别。桌面新增 4×2 播放小组件。
 
-### 1.3.0 通用版 · 构建 21
+### 1.3.0 分包下载 · 构建 22
+
+**大多数人直接下载 01。** 三个版本的界面、音质和功能一致，选一个安装即可。
+
+| 你的设备 | 点击下载 | 大小 |
+| --- | --- | ---: |
+| 近几年的安卓手机、折叠屏或平板 | **[01 主流手机版 · ARM64 64 位（推荐）](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/01-Lingxi-1.3.0-Phone-Tablet-ARM64-64bit.apk)** | 52.22 MB |
+| 系统仅支持 32 位 ARM 的手机或平板 | [02 旧设备版 · ARMv7 32 位](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/02-Lingxi-1.3.0-Older-Phone-ARMv7-32bit.apk) | 47.06 MB |
+| 电脑上的安卓模拟器，系统镜像为 x86 或 x86_64 | [03 模拟器版 · x86 32 位和 64 位](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/03-Lingxi-1.3.0-PC-Android-Emulator-x86-32bit-64bit.apk) | 71.61 MB |
+
+需 Android 9 或更高版本。华为设备需能安装 Android APK。已安装同签名旧版（含构建 21 通用版）可直接覆盖升级，无需卸载。
+
+如果不确定选哪个，可在设备信息工具中查看「支持的 ABI」。含 `arm64-v8a` 选 01，只有 `armeabi-v7a` 等 32 位 ARM 架构选 02。模拟器使用 ARM 系统镜像时也按这个规则选。
+
+本次将通用包拆为三个独立安装包。主流手机版从 101.48 MB 减至 52.22 MB，保留了低内存优化、小屏适配和轻量伙伴动画。
+
+### 1.3.0 通用版 · 构建 21（历史版本）
 
 - 一个 APK 覆盖 32 位和 64 位 ARM、x86，系统自动选择对应的原生库。最低系统为 Android 9。
 - 手机、折叠屏和平板沿用原来的三套主题和播放布局。低内存设备和 32 位系统降低伙伴动画的渲染负担，文字、封面和音频处理保持原样。
 - 小屏打开听感预设时，如果底部被迷你播放器遮挡，页面会自动滚动到能看清预设名称的位置。
 - 缺少 OpenGL ES 3.0 或图形初始化失败时，自动使用轻量伙伴动画，保留触摸与游动，部分光效会简化。
 
-下载 `Lingxi-1.3.0-universal-release.apk`，可直接覆盖同签名旧版，包括 1.3.0 构建 20。无需先卸载。华为设备需支持 Android APK。不同厂商的后台播放和蓝牙表现可能有差异。
+[查看构建 21](https://github.com/RyanGo-lab/LingXi/releases/tag/v1.3.0-build21)
 
 [播放引擎与实测范围](https://github.com/RyanGo-lab/LingXi/blob/main/docs/ENGINE-1.3.md)
 

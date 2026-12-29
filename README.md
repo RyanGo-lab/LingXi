@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/GLES-3.0%20optional-0ea5e9" alt="OpenGL ES 3.0" />
 </p>
 
-<p align="center"><a href="https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build21/Lingxi-1.3.0-universal-release.apk"><strong>下载 1.3.0 通用 APK</strong></a>　·　<a href="docs/RELEASES.md">更新说明</a>　·　<a href="docs/BUILD.md">构建指南</a>　·　<a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/01-Lingxi-1.3.0-Phone-Tablet-ARM64-64bit.apk"><strong>下载 1.3.0 · 主流手机 64 位</strong></a>　·　<a href="#下载安装">其他版本</a>　·　<a href="docs/RELEASES.md">更新说明</a>　·　<a href="docs/BUILD.md">构建指南</a>　·　<a href="README.en.md">English</a></p>
 
 ---
 
@@ -96,9 +96,17 @@
 
 [查看已发布版本](https://github.com/RyanGo-lab/LingXi/releases) · [1.3.0 升级与实测](docs/ENGINE-1.3.md)
 
-- **安装包**：`Lingxi-1.3.0-universal-release.apk`（构建 21）。手机、折叠屏和平板下载同一份文件，系统自动选择对应架构。
-- **系统要求**：Android 9.0 及以上（`minSdk 28` / `targetSdk 35`）。支持 `arm64-v8a`、`armeabi-v7a`、`x86_64` 和 `x86`。
-- **升级**　已安装同签名旧版（包括 1.3.0 构建 20）可覆盖升级。测试签名包无法直接覆盖，卸载会清除应用内数据。请先看[安装与迁移说明](docs/RELEASES.md)。
+**大多数人直接下载 01。** 三个版本的界面、音质和功能一致，选一个安装即可。
+
+| 你的设备 | 点击下载 | 大小 |
+| --- | --- | ---: |
+| 近几年的安卓手机、折叠屏或平板 | **[01 主流手机版 · ARM64 64 位（推荐）](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/01-Lingxi-1.3.0-Phone-Tablet-ARM64-64bit.apk)** | 52.22 MB |
+| 系统仅支持 32 位 ARM 的手机或平板 | [02 旧设备版 · ARMv7 32 位](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/02-Lingxi-1.3.0-Older-Phone-ARMv7-32bit.apk) | 47.06 MB |
+| 电脑上的安卓模拟器，系统镜像为 x86 或 x86_64 | [03 模拟器版 · x86 32 位和 64 位](https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build22/03-Lingxi-1.3.0-PC-Android-Emulator-x86-32bit-64bit.apk) | 71.61 MB |
+
+需 Android 9 或更高版本。华为设备需能安装 Android APK。已安装同签名旧版（含构建 21 通用版）可直接覆盖升级，无需卸载。
+
+如果不确定选哪个，可在设备信息工具中查看「支持的 ABI」。含 `arm64-v8a` 选 01，只有 `armeabi-v7a` 等 32 位 ARM 架构选 02。模拟器使用 ARM 系统镜像时也按这个规则选。
 
 ## 从源码构建
 
@@ -136,7 +144,7 @@ keyPassword=your-key-password
 .\gradlew.bat --no-daemon :app:assembleRelease
 ```
 
-没有提供正式签名配置时，Release 产物未签名。开发调试可使用 `:app:assembleDebug`。
+默认构建 ARM64 手机版。其他架构见[分包构建指南](docs/BUILD.md)。没有提供正式签名配置时，Release 产物未签名。开发调试可使用 `:app:assembleDebug`。
 
 ---
 

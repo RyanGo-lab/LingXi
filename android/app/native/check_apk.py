@@ -1,9 +1,10 @@
 """Inspect the native payload in a Lingxi release APK. Uses only Python 3."""
 import struct
-import sys
+import argparse
 import zipfile
 
 ARCHES = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62)}
+TARGETS = {"arm64": {"arm64-v8a"}, "arm32": {"armeabi-v7a"}, "emulator": {"x86_64", "x86"}}
 REQUIRED = {"liblxprint.so", "libandroidx.graphics.path.so", "libtranslate_jni.so"}
 
 
@@ -25,12 +26,14 @@ def check_elf(path, data, abi):
                 raise ValueError(f"{path}: missing JNI entry {method}")
 
 
-def check(apk):
-    libs = {abi: set() for abi in ARCHES}
+def check(apk, target):
+    libs = {abi: set() for abi in TARGETS[target]}
     with zipfile.ZipFile(apk) as archive:
         for path in archive.namelist():
             if path.startswith("lib/") and path.endswith(".so"):
                 _, abi, name = path.split("/")
+                if abi not in libs:
+                    raise ValueError(f"{target}: unexpected ABI {abi}")
                 check_elf(path, archive.read(path), abi)
                 libs[abi].add(name)
     expected = REQUIRED.union(*libs.values())
@@ -41,4 +44,8 @@ def check(apk):
 
 
 if __name__ == "__main__":
-    check(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk")
+    parser.add_argument("--target", choices=TARGETS, default="arm64")
+    args = parser.parse_args()
+    check(args.apk, args.target)

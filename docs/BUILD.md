@@ -24,9 +24,17 @@ cd android
 .\gradlew.bat :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
 ```
 
-输出位于 android/app/build/outputs/apk/release/。没有配置密钥时生成未签名包，不能直接安装或作为官方发行包分发。正式变体启用 R8 和资源收缩，同时打包 arm64-v8a、armeabi-v7a、x86_64 和 x86。务必核验签名和版本，私下留存对应的 mapping.txt 供崩溃定位。
+输出位于 android/app/build/outputs/apk/release/。没有配置密钥时生成未签名包，不能直接安装或作为官方发行包分发。正式变体启用 R8 和资源收缩，默认仅打包 arm64-v8a。务必核验签名和版本，私下留存对应的 mapping.txt 供崩溃定位。
 
-## 通用包检查
+## 分包构建和检查
+
+在 `android` 目录运行。每次构建都会写入同一个输出路径，切换架构前请先复制成不同文件。调试版仍包含四种架构。
+
+| Gradle 参数 | 设备 | APK 内含 ABI |
+| --- | --- | --- |
+| `-PlingxiTarget=arm64`（默认） | 主流手机和平板 | arm64-v8a |
+| `-PlingxiTarget=arm32` | 32 位手机和平板 | armeabi-v7a |
+| `-PlingxiTarget=emulator` | x86 安卓模拟器 | x86、x86_64 |
 
 仓库已包含四种架构的指纹库。需要重编时，在 Windows 设置 `ANDROID_NDK_HOME` 指向完整的 NDK r27d，在仓库根目录用 PowerShell 7 运行 `./android/app/native/build.ps1`，再构建 APK。
 
@@ -34,7 +42,9 @@ cd android
 
 ```powershell
 $apk = "app/build/outputs/apk/release/app-release.apk"
-python app/native/check_apk.py $apk
+$target = "arm64"  # 可改为 arm32 或 emulator
+.\gradlew.bat "-PlingxiTarget=$target" :app:assembleRelease
+python app/native/check_apk.py $apk --target $target
 zipalign -c -P 16 4 $apk
 apksigner verify --print-certs $apk
 ```
