@@ -22,9 +22,10 @@ internal class MotionClock {
 }
 
 // Cap the transparent GL layer only. Text, cover and gesture coordinates stay native.
-internal fun layerScale(w:Int,h:Int):Float{
+internal fun layerScale(w:Int,h:Int,limited:Boolean=false):Float{
     if(w<=0 || h<=0)return 1f
-    return minOf(1.0,2048.0/min(w,h),sqrt(4_200_000.0/w/h)).toFloat()
+    val pixels=if(limited)1_600_000.0 else 4_200_000.0
+    return minOf(1.0,2048.0/min(w,h),4096.0/max(w,h),sqrt(pixels/w/h)).toFloat()
 }
 
 internal class FrameLoad{

@@ -89,6 +89,11 @@ class TenthTest{
         assertEquals(1f,inner,0f)
         assertTrue(layerScale(3200,2560).let{it<1f && it*it*3200*2560<=4200001})
         assertEquals(1f,layerScale(0,0),0f)
+        assertEquals(1f,layerScale(720,1600,true),0f)
+        val low=layerScale(1440,3200,true)
+        assertTrue(low>0f && low*low*1440*3200<=1_600_001f)
+        assertEquals(low,layerScale(3200,1440,true),0f)
+        assertTrue(layerScale(500,5000)*5000<=4096f)
     }
     @Test fun pressureIsStaged(){
         val state=FrameLoad()

@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotateRad
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -47,6 +48,13 @@ fun Lighting.tint(q:Float):Color{
  val rest by rememberUpdatedState(normal)
  val l=ui.lights
  val kind=petKind(ui.pet,home,ui.dolphin)
+ val context=LocalContext.current
+ val manager=remember(context){context.getSystemService(android.app.ActivityManager::class.java)}
+ val limited=remember(manager){manager.isLowRamDevice || !android.os.Process.is64Bit()}
+ val host=LocalView.current
+ var canvasOnly by remember(host){
+    mutableStateOf(!host.isHardwareAccelerated || (manager.deviceConfigurationInfo?.reqGlEsVersion?:0)<0x30000)
+ }
  var gl by remember{mutableStateOf<Ocean?>(null)}
  val locked=!home && ui.page=="play" && lockPartner(ui.scene,ui.zen)
  val preview=!home && ui.page=="partner"
@@ -149,12 +157,14 @@ fun Lighting.tint(q:Float):Color{
         }
     }
     if(home && ui.ambient)EdgeLight(ui,reef)
-    AndroidView(factory={Ocean(it).also{v->gl=v}},modifier=Modifier.fillMaxSize().layout{view,c->
+    if(canvasOnly){
+        CanvasPartner(ui,kind,pose)
+    }else AndroidView(factory={Ocean(it,limited){canvasOnly=true;gl=null}.also{v->gl=v}},modifier=Modifier.fillMaxSize().layout{view,c->
         // Keep the EGL surface stable while controls animate. Extra transparent space protects the fins in the preview.
         val bleed=if(preview)24.dp.roundToPx() else 0
         val width=max(c.maxWidth+bleed,surface.width)
         val height=max(c.maxHeight+2*bleed,surface.height)
-        val ratio=layerScale(width,height)
+        val ratio=layerScale(width,height,limited)
         bufferRatio[0]=ratio
         val child=view.measure(Constraints.fixed((width*ratio).roundToInt(),(height*ratio).roundToInt()))
         layout(c.maxWidth,c.maxHeight){
@@ -169,7 +179,7 @@ fun Lighting.tint(q:Float):Color{
     })
     if(ui.extras && notes==null && kind<6)Details(ui,kind,pose)
  }
- LaunchedEffect(gl,kind){
+ LaunchedEffect(gl,kind,canvasOnly){
     var blinkAt=0L
     var next=0L
     var last=0L
@@ -179,14 +189,14 @@ fun Lighting.tint(q:Float):Color{
         last=now
         val demo=ui.page=="partner" && now<tryUntil
         reef.step(dt,l.bass,l.mid,l.high,l.hit,ui.tap)
-        val v=gl?:return@collect
+        val v=gl
         val energy=if(ui.loop || demo)1f else if(ui.playing)min(1f,l.level*2.8f+reef.bloom) else 0f
         val show=preview || ui.page=="play" && ui.scene==Scene.LIFE
         swim.step(dt,show && ui.playful,energy)
         if(!touching)drift.release(dt)
         grip+=((if(touching)1f else 0f)-grip)*(1f-exp(-12f*dt))
         live.value=Offset(drift.x,drift.y)
-        if(v.width==0 || v.height==0)return@collect
+        if(!canvasOnly && (v==null || v.width==0 || v.height==0))return@collect
         if(now>blinkAt+180000000)blinkAt=now+kotlin.random.Random.nextLong(2800,6100)*1000000L
         if(ui.extras && (ui.playing || ui.loop)){
             if(next==0L)next=now+6500000000L
@@ -219,8 +229,33 @@ fun Lighting.tint(q:Float):Color{
         if(preview)pose.keepInView(w,h,side)
         notes?.step(dt,l,ui.seaNotes && (ui.playing || ui.loop),home,
             w*.5f+pose.dx,h*.5f+pose.dy,pose.side,pose.angle,w,h)
-        v.drawPet(kind,l,blink,pose.dx,pose.dy,pose.side/min(w,h),
+        v?.drawPet(kind,l,blink,pose.dx,pose.dy,pose.side/min(w,h),
             ui.tap*.45f+.17f*expression,swim.bend,swim.stroke,pose.angle,swim.joy,if(ui.seaNotes)notes else null,w,h,bufferRatio[0])
+    }
+ }
+}
+
+// Use the same art, motion and hit testing when TextureView or GLES 3 is unavailable.
+@Composable private fun CanvasPartner(ui:Ui,kind:Int,pose:Pose){
+ val assets=LocalContext.current.assets
+ var image by remember(assets,kind){mutableStateOf<ImageBitmap?>(null)}
+ LaunchedEffect(assets,kind){
+    image=withContext(Dispatchers.IO){
+        val row=assets.open("rig.json").bufferedReader().use{
+            org.json.JSONObject(it.readText()).getJSONArray("sprites").getJSONObject(kind)
+        }
+        assets.open(row.getString("source")).use{android.graphics.BitmapFactory.decodeStream(it)?.asImageBitmap()}
+    }
+ }
+ Canvas(Modifier.fillMaxSize()){
+    @Suppress("UNUSED_VARIABLE") val frame=ui.frame
+    val art=image?:return@Canvas
+    val side=(pose.side*.8f).roundToInt()
+    if(side<=0)return@Canvas
+    val origin=center+Offset(pose.dx,pose.dy)
+    rotateRad(pose.angle,origin) {
+        drawImage(art,dstOffset=IntOffset((origin.x-side*.5f).roundToInt(),(origin.y-side*.5f).roundToInt()),
+            dstSize=IntSize(side,side),filterQuality=FilterQuality.Medium)
     }
  }
 }

@@ -62,6 +62,34 @@ abstract class ConsoleFixture{
             }
             val options=List(8){n->Hit(track.title,track.artist,"版本 "+(n+1),219000L,
                 "[00:02.00]试听 "+(n+1)+"\\n[00:07.00]潮声",true,"测试")}
+            if(prefix=="canvas-"){
+                ui.ambient=false
+                ui.sideBars=false
+                ui.seaNotes=false
+                ui.pet=1
+                ui.dolphin=true
+                activity.setContent{
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)){
+                        Stage(ui,mod=Modifier.fillMaxSize()){}
+                    }
+                }
+                val view=activity.window.decorView
+                repeat(45){
+                    ui.frame+=20_000_000L
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    clock.idleFor(20,TimeUnit.MILLISECONDS)
+                    Thread.sleep(8)
+                }
+                assertFalse((view as android.view.ViewGroup).descendants.any{it is android.view.TextureView})
+                val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(image))
+                var visible=0
+                for(y in image.height/3 until image.height*2/3 step 8)
+                    for(x in image.width/4 until image.width*3/4 step 8)
+                        if(image.getPixel(x,y) and 0xffffff != 0)visible++
+                assertTrue("Companion drawn without GL",visible>100)
+                return
+            }
             activity.setContent{MaterialTheme{
                 Box(Modifier.fillMaxSize().background(Ice)){
                     Frost()
@@ -165,10 +193,12 @@ abstract class ConsoleFixture{
             val pcm=File("build/demo-input.pcm")
             if(prefix.isNotBlank()){
                 ui.eqPanel=1;frame("profiles")
-                if(prefix=="compact-"){
+                if(prefix=="compact-" || prefix=="short-"){
                     ui.navigate("studio")
                     frame("studio")
-                    assertTrue("presets auto-reveal", (ui.pages.offsets["console"]?:0)>0)
+                    val offset=ui.pages.offsets.getValue("console")
+                    if(prefix=="short-")assertTrue("presets auto-reveal",offset>0)
+                    else assertEquals("full console fits",0,offset)
                     ui.navigate("equalizer")
                     frame("return")
                 }
@@ -317,9 +347,16 @@ class NoGpuPreview:org.robolectric.shadows.ShadowView() {
 class ScreenCheck:ConsoleFixture(){
     @Test fun screens()=exercise("")
 }
+class CanvasScreenCheck:ConsoleFixture(){
+    @Test fun companionWithoutGpu()=exercise("canvas-")
+}
 class CompactScreenCheck:ConsoleFixture(){
     @Test @Config(qualifiers="zh-rCN-w320dp-h700dp-xhdpi")
     fun compact()=exercise("compact-")
+}
+class ShortScreenCheck:ConsoleFixture(){
+    @Test @Config(qualifiers="zh-rCN-w320dp-h640dp-xhdpi")
+    fun shortWindow()=exercise("short-")
 }
 class WideScreenCheck:ConsoleFixture(){
     @Test @Config(qualifiers="zh-rCN-w780dp-h820dp-xhdpi")

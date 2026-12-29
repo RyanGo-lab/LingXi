@@ -89,6 +89,9 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
         val wide=maxWidth>=710.dp
         val availableHeight=maxHeight
         val small=!wide && maxHeight<600.dp
+        // Fit the whole console above the mini player on a 320 x 700 dp screen.
+        val short=small && availableHeight<578.dp
+        val bandFloor=if(short)82.dp else 89.dp
         val pad=if(maxWidth<365.dp)10.dp else 15.dp
         Column(Modifier.fillMaxSize().padding(horizontal=pad)){
             Row(Modifier.fillMaxWidth().height(if(small)49.dp else 56.dp),verticalAlignment=Alignment.CenterVertically){
@@ -101,7 +104,7 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
             }
             
             val desk:@Composable ()->Unit={
-                Column(Modifier.fillMaxWidth().glass(23).padding(horizontal=11.dp,vertical=9.dp)){
+                Column(Modifier.fillMaxWidth().glass(23).padding(horizontal=11.dp,vertical=if(short)6.dp else 9.dp)){
                     if(pro){
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Label("专业调音",16,Ink,true,Modifier.weight(1f))
@@ -110,7 +113,7 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
                         Curve(points,Modifier.fillMaxWidth().height(112.dp))
                         TextButton(onClick={change(eq,title)}){Text("切回十段均衡",color=Blue)}
                     }else{
-                            Row(Modifier.height(36.dp),verticalAlignment=Alignment.CenterVertically){
+                            Row(Modifier.height(if(short)32.dp else 36.dp),verticalAlignment=Alignment.CenterVertically){
                                 Label("音段均衡",16,Ink,true)
                                 Label("dB",10,Mist,false,Modifier.weight(1f).padding(start=5.dp,top=3.dp))
                                 Row(Modifier.glass(12).clickable{graph=true}.padding(horizontal=9.dp,vertical=5.dp),
@@ -119,8 +122,8 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
                                     Curve(points,Modifier.padding(start=6.dp).size(53.dp,18.dp))
                                 }
                             }
-                            EqualizerBands(eq,ui.meter,if(wide)(availableHeight-385.dp).coerceAtLeast(104.dp) else (availableHeight-502.dp).coerceIn(89.dp,159.dp),edit)
-                            Spacer(Modifier.height(6.dp))
+                            EqualizerBands(eq,ui.meter,if(wide)(availableHeight-385.dp).coerceAtLeast(104.dp) else (availableHeight-502.dp).coerceIn(bandFloor,159.dp),edit)
+                            Spacer(Modifier.height(if(short)3.dp else 6.dp))
                             Rule()
                             KnobPanel(eq,ui.meter,edit){ui.eqPanel=if(panel==2)0 else 2}
                     }
@@ -189,9 +192,15 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
             }
             val scroll=ui.position("console")
             val secondary=ui.position("wave")
-            // Only fine tuning adds controls below the console. Presets never scroll the page.
-            LaunchedEffect(panel,wide){
-                if(panel==2){
+            // On short screens the mini player can hide the bottom of the preset strip.
+            // Scroll only the overflow. Both states still use the same deck dimensions.
+            LaunchedEffect(panel,wide,availableHeight){
+                if(panel==1 && !wide){
+                    withFrameNanos{ }
+                    val end=scroll.maxValue
+                    if(end in 1 until Int.MAX_VALUE && scroll.value<end)
+                        scroll.animateScrollTo(end,tween(155,easing=FastOutSlowInEasing))
+                }else if(panel==2){
                     val start=withFrameNanos{it}
                     do { val elapsed=withFrameNanos{it}-start } while(elapsed<280_000_000L)
                     val end=scroll.maxValue
@@ -225,11 +234,11 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
                 // Do not animate down from a whole screen of empty space on first layout.
                 val measured=with(density){deskHeight.toDp()}
                 val reserve=if(deskHeight>0)measured else
-                    (availableHeight-502.dp).coerceIn(89.dp,159.dp)+321.dp
+                    (availableHeight-502.dp).coerceIn(bandFloor,159.dp)+321.dp
                 val spare=availableHeight-(if(small)49.dp else 56.dp)-reserve-69.dp
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)){
                     Box(Modifier.onSizeChanged{deskHeight=it.height}){desk()}
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(if(short)7.dp else 10.dp))
                     val waveHeight=spare.coerceAtLeast(48.dp)
                     // TideDisplay has 42 dp above the wave and a 7 dp bottom inset.
                     val deckHeight=waveHeight+49.dp
@@ -237,7 +246,7 @@ internal fun Ui.applyAudio(next:Eq,on:Boolean,force:Boolean=false){
                         animationSpec=tween(125),label="preset deck"){open->
                         if(open)presets(deckHeight) else wave(waveHeight)
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(if(short)5.dp else 8.dp))
                 }
             }
         }

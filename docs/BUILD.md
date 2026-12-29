@@ -24,7 +24,20 @@ cd android
 .\gradlew.bat :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
 ```
 
-输出位于 android/app/build/outputs/apk/release/。没有配置密钥时生成未签名包，不能直接安装或作为官方发行包分发。正式变体启用 R8 和资源收缩，仅打包 arm64-v8a。务必核验签名和版本，私下留存对应的 mapping.txt 供崩溃定位。
+输出位于 android/app/build/outputs/apk/release/。没有配置密钥时生成未签名包，不能直接安装或作为官方发行包分发。正式变体启用 R8 和资源收缩，同时打包 arm64-v8a、armeabi-v7a、x86_64 和 x86。务必核验签名和版本，私下留存对应的 mapping.txt 供崩溃定位。
+
+## 通用包检查
+
+仓库已包含四种架构的指纹库。需要重编时，在 Windows 设置 `ANDROID_NDK_HOME` 指向完整的 NDK r27d，在仓库根目录用 PowerShell 7 运行 `./android/app/native/build.ps1`，再构建 APK。
+
+在 `android` 目录运行以下检查。Python 3 脚本校验各架构原生库清单、ELF 机器类型、64 位加载段对齐和指纹 JNI 入口。后两条命令使用 Android Build Tools 35。
+
+```powershell
+$apk = "app/build/outputs/apk/release/app-release.apk"
+python app/native/check_apk.py $apk
+zipalign -c -P 16 4 $apk
+apksigner verify --print-certs $apk
+```
 
 ## 代码入口
 

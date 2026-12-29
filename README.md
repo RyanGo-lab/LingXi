@@ -7,11 +7,11 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.3.0-4f7cff" alt="version 1.3.0" />
   <img src="https://img.shields.io/badge/Android-9.0%2B%20(API%2028%2B)-3ddc84" alt="Android 9+" />
-  <img src="https://img.shields.io/badge/ABI-arm64--v8a-7a5af8" alt="arm64-v8a" />
-  <img src="https://img.shields.io/badge/GLES-3.0-0ea5e9" alt="OpenGL ES 3.0" />
+  <img src="https://img.shields.io/badge/ABI-ARM%20%2B%20x86-7a5af8" alt="ARM and x86" />
+  <img src="https://img.shields.io/badge/GLES-3.0%20optional-0ea5e9" alt="OpenGL ES 3.0" />
 </p>
 
-<p align="center"><a href="https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0/Lingxi-1.3.0-arm64-v8a-release.apk"><strong>下载 1.3.0 APK</strong></a>　·　<a href="docs/RELEASES.md">更新说明</a>　·　<a href="docs/BUILD.md">构建指南</a>　·　<a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/RyanGo-lab/LingXi/releases/download/v1.3.0-build21/Lingxi-1.3.0-universal-release.apk"><strong>下载 1.3.0 通用 APK</strong></a>　·　<a href="docs/RELEASES.md">更新说明</a>　·　<a href="docs/BUILD.md">构建指南</a>　·　<a href="README.en.md">English</a></p>
 
 ---
 
@@ -96,9 +96,9 @@
 
 [查看已发布版本](https://github.com/RyanGo-lab/LingXi/releases) · [1.3.0 升级与实测](docs/ENGINE-1.3.md)
 
-- **安装包**：`Lingxi-1.3.0-arm64-v8a-release.apk`（仅 `arm64-v8a`，已启用 R8 代码裁剪与资源压缩）
-- **系统要求**：Android 9.0 及以上（`minSdk 28` / `targetSdk 35`），支持 OpenGL ES 3.0，64 位 ARM 设备。
-- **升级**　1.1.0 和 1.2.0 正式签名版可覆盖安装。测试签名包无法直接覆盖，卸载会清除应用内数据。请先看[安装与迁移说明](docs/RELEASES.md)。
+- **安装包**：`Lingxi-1.3.0-universal-release.apk`（构建 21）。手机、折叠屏和平板下载同一份文件，系统自动选择对应架构。
+- **系统要求**：Android 9.0 及以上（`minSdk 28` / `targetSdk 35`）。支持 `arm64-v8a`、`armeabi-v7a`、`x86_64` 和 `x86`。
+- **升级**　已安装同签名旧版（包括 1.3.0 构建 20）可覆盖升级。测试签名包无法直接覆盖，卸载会清除应用内数据。请先看[安装与迁移说明](docs/RELEASES.md)。
 
 ## 从源码构建
 
@@ -163,7 +163,7 @@ LingXi/
 
 - 已通过电脑端 Gradle 编译、JVM 单元测试、Compose/Robolectric 屏幕检查及 Release R8 构建与 Lint 校验；**长播稳定性、折叠屏高频切换温升、蓝牙断连、通知栏外观与 R8 运行时表现仍需在实体设备上进一步实测**。
 - 整曲响度分析可在专业音频设置中手动启动。当前版本未提供 USB 独占输出。
-- 当前 Release APK 仅包含 `arm64-v8a` 架构，不含 x86 模拟器与 32 位 `armeabi-v7a` 库。
+- 完整伙伴光效使用 OpenGL ES 3.0。图形能力不足时自动切换到轻量绘制，保留游动和触摸。华为设备需支持 Android APK，不提供原生鸿蒙安装包。各厂商后台管理和蓝牙行为仍需分机型验证。
 
 ---
 

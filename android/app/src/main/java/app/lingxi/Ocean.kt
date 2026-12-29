@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.nio.*
 import kotlin.math.*
 
-class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
+class Ocean(c:Context,private val limited:Boolean,private val fallback:()->Unit):TextureView(c),TextureView.SurfaceTextureListener {
  private val worker=HandlerThread("Lingxi GL").apply{start()}
  private val h=Handler(worker.looper)
  private var indexCount=0
@@ -27,12 +27,12 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
  private val rig by lazy {JSONObject(resources.assets.open("rig.json").bufferedReader().use{it.readText()}).getJSONArray("sprites")}
  private val locations=HashMap<String,Int>()
  private fun u(name:String)=locations.getOrPut(name){glGetUniformLocation(program,name)}
- private val n=96
+ private val n=if(limited)64 else 96
  private var target:SurfaceTexture?=null
  private var w=0;private var ht=0
  init{isOpaque=false;surfaceTextureListener=this}
  override fun onSurfaceTextureAvailable(st:SurfaceTexture,width:Int,height:Int){
-    h.post{target=st;w=width;ht=height;startGl(st)}
+    h.post{target=st;w=width;ht=height;guardGl{startGl(st)}}
  }
  override fun onSurfaceTextureSizeChanged(st:SurfaceTexture,width:Int,height:Int){h.post{w=width;ht=height}}
  override fun onSurfaceTextureUpdated(st:SurfaceTexture){}
@@ -40,11 +40,25 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
     h.post{stopGl();target=null;st.release()};return false
  }
  override fun onDetachedFromWindow(){super.onDetachedFromWindow();h.post{stopGl();worker.quitSafely()}}
+ private var failed=false
+ private var retrying=false
+ private inline fun guardGl(block:()->Unit){
+    if(failed)return
+    try{block()}catch(e:Exception){
+        failed=true
+        android.util.Log.w("Lingxi","Using canvas companion",e)
+        runCatching{stopGl()}
+        post{fallback()}
+    }
+ }
  private fun stopGl(){
     if(egl!=EGL_NO_DISPLAY){
         eglMakeCurrent(egl,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
-        eglDestroySurface(egl,window);eglDestroyContext(egl,contextGL);eglTerminate(egl)
+        if(window!=EGL_NO_SURFACE)eglDestroySurface(egl,window)
+        if(contextGL!=EGL_NO_CONTEXT)eglDestroyContext(egl,contextGL)
+        eglTerminate(egl)
     }
+    window=EGL_NO_SURFACE;contextGL=EGL_NO_CONTEXT
     egl=EGL_NO_DISPLAY;current=-1;tex=0;upscale=0;locations.clear()
  }
  private fun startGl(st:SurfaceTexture){
@@ -53,8 +67,11 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
     val cfg=arrayOfNulls<EGLConfig>(1)
     val spec=intArrayOf(EGL_RENDERABLE_TYPE,64,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE)
     check(eglChooseConfig(egl,spec,0,cfg,0,1,IntArray(1),0))
+    check(cfg[0]!=null)
     contextGL=eglCreateContext(egl,cfg[0],EGL_NO_CONTEXT,intArrayOf(EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE),0)
+    check(contextGL!=EGL_NO_CONTEXT)
     window=eglCreateWindowSurface(egl,cfg[0],st,intArrayOf(EGL_NONE),0)
+    check(window!=EGL_NO_SURFACE)
     check(eglMakeCurrent(egl,window,window,contextGL))
     program=compile("partner")
     glUseProgram(program)
@@ -107,13 +124,14 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
     if(tex!=0)glDeleteTextures(1,intArrayOf(tex),0)
     tex=newTexture()
     GLUtils.texImage2D(GL_TEXTURE_2D,0,b,0);b.recycle()
-    if(width==512 && height==512 && min(w,ht)>760){
+    if(!limited && width==512 && height==512 && min(w,ht)>760){
         if(upscale==0)upscale=runCatching{compile("reconstruct")}.getOrDefault(-1)
         if(upscale>0)reconstruct()
     }
     glBindTexture(GL_TEXTURE_2D,tex)
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
     glGenerateMipmap(GL_TEXTURE_2D)
+    check(glGetError()==GL_NO_ERROR)
     current=kind
  }
  private fun reconstruct(){
@@ -150,7 +168,7 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
     val frame=synchronized(gate){
         val f=pending;pending=latest;latest=f;scheduled=false;f
     }
-    if(egl!=EGL_NO_DISPLAY && Monitor.visible)present(frame)
+    if(egl!=EGL_NO_DISPLAY && Monitor.visible)guardGl{present(frame)}
  }
  fun drawPet(kind:Int,l:Lighting,blink:Float,dx:Float,dy:Float,scale:Float,tap:Float,bend:Float,stroke:Float,lean:Float,joy:Float,notes:Liora?,logicalW:Float,logicalH:Float,ratio:Float){
     if(!isAvailable)return
@@ -193,6 +211,12 @@ class Ocean(c:Context):TextureView(c),TextureView.SurfaceTextureListener {
         glDrawArrays(GL_TRIANGLES,0,f.count*6)
     }
     Diagnostics.gl++
-    if(!eglSwapBuffers(egl,window)){stopGl();target?.let{startGl(it)}}
+    if(eglSwapBuffers(egl,window))retrying=false
+    else{
+        check(!retrying)
+        retrying=true
+        stopGl()
+        target?.let{startGl(it)}
+    }
  }
 }

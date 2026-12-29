@@ -52,4 +52,4 @@ SOFTWARE.
 
 ## Optional audio fingerprint component
 
-The arm64-v8a library liblxprint.so uses Chromaprint 1.5.1 (LGPL 2.1) with Kiss FFT. See android/app/native for the upstream source archive, associated notices, LGPL text, JNI bridge and rebuild instructions. Sources from https://github.com/acoustid/chromaprint/releases/tag/v1.5.1 . To rebuild or replace this shared library use PowerShell 7 with Android NDK r27d on Windows, set ANDROID_NDK_HOME and run android/app/native/build.ps1, then rebuild the APK. No AcoustID credentials are distributed.
+The shared library liblxprint.so (arm64-v8a, armeabi-v7a, x86_64 and x86) uses Chromaprint 1.5.1 (LGPL 2.1) with Kiss FFT. See android/app/native for the upstream source archive, associated notices, LGPL text, JNI bridge and rebuild instructions. Sources from https://github.com/acoustid/chromaprint/releases/tag/v1.5.1 . To rebuild or replace this shared library use PowerShell 7 with Android NDK r27d on Windows, set ANDROID_NDK_HOME and run android/app/native/build.ps1, then rebuild the APK. No AcoustID credentials are distributed.

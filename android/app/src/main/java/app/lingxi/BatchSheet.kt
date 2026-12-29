@@ -114,15 +114,16 @@ import kotlin.math.*
 
 @Composable internal fun eligibleTracks(ui:Ui,ids:List<String>,prints:Boolean):State<List<Track>?>{
     val all=ui.all
-    return produceState<List<Track>?>(null,all,ids,prints){
-        value=null
-        value=withContext(Dispatchers.IO){
+    val result=remember(all,ids,prints){mutableStateOf<List<Track>?>(null)}
+    LaunchedEffect(result){
+        result.value=withContext(Dispatchers.IO){
             if(ids.isEmpty())return@withContext emptyList<Track>()
             val scope=ids.toHashSet()
             all.filter{it.id in scope && (!prints || it.unknownIdentity() && !it.locked) && !it.validArt()}
                 .sortedByDescending{it.unknownIdentity()}
         }
     }
+    return result
 }
 @Composable internal fun PrintSheet(ui:Ui){
     val worker=ui.app.scraper
